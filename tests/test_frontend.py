@@ -423,7 +423,7 @@ console.log(JSON.stringify({
         package_data = json.loads((ROOT / "cloudflare" / "package.json").read_text(encoding="utf-8"))
         self.assertEqual(package_data["scripts"]["deploy"], "wrangler deploy")
         self.assertEqual(package_data["scripts"]["preview"], "wrangler preview")
-        self.assertEqual(package_data["devDependencies"]["wrangler"], "4.169.0")
+        self.assertEqual(package_data["devDependencies"]["wrangler"], "4.169.1")
         self.assertEqual(package_data["devDependencies"]["web-push"], "4.0.0")
         self.assertGreaterEqual(int(package_data["engines"]["node"].replace(">=", "")), 22)
 
