@@ -429,7 +429,7 @@ console.log(JSON.stringify({
 
     def test_service_worker_fetches_push_config_from_network_first(self):
         service_worker = (ROOT / "sw.js").read_text(encoding="utf-8")
-        self.assertIn('pans-plan-shell-v12', service_worker)
+        self.assertIn('pans-plan-shell-v13', service_worker)
         self.assertIn('const isNavigation = request.mode === "navigate" || url.pathname.endsWith("/index.html")', service_worker)
         self.assertIn('const liveRequest = new Request(request, { cache: "no-store" })', service_worker)
         self.assertIn('const isPushConfig = url.pathname.endsWith("/push-config.js")', service_worker)
@@ -458,17 +458,6 @@ console.log(JSON.stringify({
 
 
 
-    def test_glass_aurora_skin_adds_soft_glass_surfaces_without_removing_existing_components(self):
-        html = (ROOT / "index.html").read_text(encoding="utf-8")
-        self.assertIn("GLASS AURORA", html)
-        self.assertIn("backdrop-filter:blur(22px) saturate(1.28)", html)
-        self.assertIn("rgba(19,37,66,.76)", html)
-        self.assertIn(".class-card.cancelled{", html)
-        self.assertIn("prefers-reduced-motion:reduce", html)
-        self.assertIn('id="weekStrip"', html)
-        self.assertIn('id="searchOverlay"', html)
-        self.assertIn('id="notificationsOverlay"', html)
-
     def test_ci_uses_current_setup_node_major(self):
         workflow = (ROOT / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8")
         self.assertIn("uses: actions/setup-node@v7", workflow)
@@ -485,7 +474,7 @@ console.log(JSON.stringify({
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertIn("TERMINAL GREEN", html)
         self.assertIn('font-family:"JetBrains Mono"', html)
-        self.assertIn("--terminal-green:#55ff98", html)
+        self.assertIn("--terminal-green:#00ff00", html)
         self.assertIn("body:before,body:after", html)
         self.assertIn("backdrop-filter:none!important", html)
         self.assertIn('id="weekStrip"', html)
@@ -496,9 +485,36 @@ console.log(JSON.stringify({
         icon = (ROOT / "icon.svg").read_text(encoding="utf-8")
         manifest = json.loads((ROOT / "manifest.webmanifest").read_text(encoding="utf-8"))
         service_worker = (ROOT / "sw.js").read_text(encoding="utf-8")
-        self.assertIn("#55ff98", icon)
+        self.assertIn("#00ff00", icon)
         self.assertEqual(manifest["theme_color"], "#050806")
-        self.assertIn("pans-plan-shell-v12", service_worker)
+        self.assertIn("pans-plan-shell-v13", service_worker)
+
+
+    def test_terminal_options_have_distinct_phosphor_color_coding(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        for value in (
+            "--terminal-green:#00ff00",
+            "--terminal-cyan:#00d7ff",
+            "--terminal-amber:#ffb000",
+            "--terminal-violet:#bd93f9",
+            "--terminal-pink:#ff79c6",
+            '.tabs .tab:nth-child(1)',
+            '.tabs .tab:nth-child(2)',
+            '.tabs .tab:nth-child(3)',
+            '#copyDay',
+            '#downloadDay',
+            '#openGlobalSearch',
+            '#openNotifications',
+            '#openSettings',
+        ):
+            self.assertIn(value, html)
+
+    def test_jetbrains_mono_is_the_only_loaded_ui_font(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertIn("family=JetBrains+Mono", html)
+        self.assertNotIn("family=Inter", html)
+        self.assertIn('body,body *{', html)
+        self.assertIn('font-family:"JetBrains Mono"', html)
 
 
 if __name__ == "__main__":
