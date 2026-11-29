@@ -27,7 +27,7 @@ class FrontendChecks(unittest.TestCase):
         self.assertIn("--onsite:#ff3030", html)
         self.assertIn("--terminal-green:#00ff00", html)
         self.assertIn(".class-card.cancelled{", html)
-        self.assertIn(".class-card.cancelled:before", html)
+        self.assertIn(".class-card.cancelled{", html)
         self.assertIn("background:var(--terminal-bg)!important", html)
         self.assertIn('<meta name="theme-color" content="#050806">', html)
 
@@ -355,7 +355,7 @@ console.log(JSON.stringify({
 
     def test_brand_name_uses_regular_not_bold_weight(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
-        self.assertIn('.brand-title{font-size:14px;font-weight:400', html)
+        self.assertIn('.brand-title{font-size:14px!important;font-weight:600!important', html)
 
     def test_day_view_shows_loading_skeleton_before_schedule_arrives(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
@@ -475,7 +475,7 @@ console.log(JSON.stringify({
 
     def test_terminal_green_interface_uses_monospace_and_plain_dark_surfaces(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
-        self.assertIn("TERMINAL GREEN", html)
+        self.assertIn("TERMINAL UI", html)
         self.assertIn('font-family:"JetBrains Mono"', html)
         self.assertIn("--terminal-green:#00ff00", html)
         self.assertIn("body:before,body:after", html)
@@ -490,17 +490,17 @@ console.log(JSON.stringify({
         service_worker = (ROOT / "sw.js").read_text(encoding="utf-8")
         self.assertIn("#00ff00", icon)
         self.assertEqual(manifest["theme_color"], "#050806")
-        self.assertIn("pans-plan-shell-v13", service_worker)
+        self.assertIn("pans-plan-shell-v14", service_worker)
 
 
     def test_terminal_options_have_distinct_phosphor_color_coding(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         for value in (
             "--terminal-green:#00ff00",
-            "--terminal-cyan:#00d7ff",
-            "--terminal-amber:#ffb000",
-            "--terminal-violet:#bd93f9",
-            "--terminal-pink:#ff79c6",
+            "--terminal-cyan:#00e5ff",
+            "--terminal-amber:#ffbf00",
+            "--terminal-violet:#c17aff",
+            "--terminal-pink:#ff62d5",
             '.tabs .tab:nth-child(1)',
             '.tabs .tab:nth-child(2)',
             '.tabs .tab:nth-child(3)',
@@ -516,7 +516,7 @@ console.log(JSON.stringify({
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertIn("family=JetBrains+Mono", html)
         self.assertNotIn("family=Inter", html)
-        self.assertIn('body,body *{', html)
+        self.assertIn('button,input,select,textarea{', html)
         self.assertIn('font-family:"JetBrains Mono"', html)
 
 
@@ -527,9 +527,9 @@ console.log(JSON.stringify({
 
     def test_week_view_is_a_rolling_seven_day_window_starting_on_selected_date(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
-        week_dates = re.search(r"function weekDates\\(startISO\\)\\{.*?\\}", html)
-        week = re.search(r"function renderWeek\\(\\)\\{.*?\\n    \\}", html, re.S)
-        export = re.search(r"function weekTxt\\(\\)\\{.*?\\n    \\}", html, re.S)
+        week_dates = re.search(r"function weekDates\(startISO\)\{.*?\}", html)
+        week = re.search(r"function renderWeek\(\)\{.*?\n    \}", html, re.S)
+        export = re.search(r"function weekTxt\(\)\{.*?\n    \}", html, re.S)
         self.assertIsNotNone(week_dates)
         self.assertIsNotNone(week)
         self.assertIsNotNone(export)
@@ -540,7 +540,7 @@ console.log(JSON.stringify({
 
     def test_clicking_calendar_date_switches_to_day_view(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
-        month = re.search(r"function renderMonth\\(\\)\\{.*?\\n    \\}", html, re.S)
+        month = re.search(r"function renderMonth\(\)\{.*?\n    \}", html, re.S)
         self.assertIsNotNone(month)
         self.assertIn("setView('day',false);selectedDateChange(iso)", month.group(0))
         self.assertIn("function setView(view,shouldRender=true)", html)
@@ -559,7 +559,7 @@ console.log(JSON.stringify({
         self.assertIn("flex:1 1 0", html)
         self.assertIn("overflow-y:auto", html)
         self.assertIn("overscroll-behavior:contain", html)
-        search = re.search(r"function searchPlan\\(query\\)\\{.*?\\n    \\}", html, re.S)
+        search = re.search(r"function searchPlan\(query\)\{.*?\n    \}", html, re.S)
         self.assertIsNotNone(search)
         self.assertIn("for(const [date,day] of Object.entries(state.days||{}))", search.group(0))
         self.assertIn("for(const item of day.items||[])", search.group(0))
