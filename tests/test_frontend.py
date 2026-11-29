@@ -23,24 +23,26 @@ class FrontendChecks(unittest.TestCase):
 
     def test_fluid_color_theme_is_defined_and_accessible(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
-        self.assertIn("--remote:#ffad1f", html)
-        self.assertIn("--onsite:#00f5d4", html)
-        self.assertIn("--purple:#a100ff", html)
+        self.assertIn("--remote:#00ff00", html)
+        self.assertIn("--onsite:#ff3030", html)
+        self.assertIn("--terminal-green:#00ff00", html)
         self.assertIn(".class-card.cancelled{", html)
         self.assertIn(".class-card.cancelled:before", html)
-        self.assertIn("color:#1c203d", html)
+        self.assertIn("background:var(--terminal-bg)!important", html)
         self.assertIn('<meta name="theme-color" content="#050806">', html)
 
-    def test_neon_aurora_visual_quality_tokens_are_present(self):
+    def test_terminal_palette_uses_high_contrast_status_colors(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         for token in (
-            "rgba(255,151,22,.90)",
-            "rgba(255,25,126,.82)",
-            "rgba(174,20,255,.62)",
-            "rgba(0,245,212,.58)",
-            "filter:saturate(1.85)",
-            "@keyframes mandaro-aurora",
-            ".class-card:after",
+            "--terminal-green:#00ff00",
+            "--terminal-red:#ff3030",
+            "--terminal-remote:#00ff00",
+            "--terminal-cyan:#00e5ff",
+            "--terminal-amber:#ffbf00",
+            ".calendar-day .dots i{width:6px;height:6px;border-radius:1px;background:var(--terminal-red)",
+            ".calendar-day .dots i.remote{background:var(--terminal-green)",
+            ".legend i.onsite{background:var(--terminal-red)",
+            ".legend i.remote{background:var(--terminal-green)",
         ):
             self.assertIn(token, html)
 
@@ -380,15 +382,16 @@ console.log(JSON.stringify({
         sync_css = html.split(".syncbar{", 1)[1].split("}", 1)[0]
         self.assertNotIn("margin-top:auto", sync_css)
 
-    def test_premium_neon_orb_button_skin_is_present(self):
+    def test_terminal_header_actions_have_distinct_colors(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
-        self.assertIn(".icon-button{", html)
-        self.assertIn("border-radius:50%", html)
-        self.assertIn("radial-gradient(circle at 35% 25%,#4937c7", html)
-        self.assertIn("0 0 19px rgba(58,91,255,.25)", html)
-        self.assertIn("linear-gradient(112deg,#7139ed 0%,#4934bd 53%,#304cc5 100%)", html)
-        self.assertIn("background:linear-gradient(110deg,#d0ff27,#a7f20c)", html)
-        self.assertIn("radial-gradient(ellipse at 100% 100%,rgba(133,42,255,.23)", html)
+        for token in (
+            ".header-actions #copyDay{color:var(--terminal-green)",
+            ".header-actions #downloadDay{color:var(--terminal-amber)",
+            ".header-actions #openGlobalSearch{color:var(--terminal-cyan)",
+            ".header-actions #openNotifications{color:var(--terminal-violet)",
+            ".header-actions #openSettings{color:var(--terminal-pink)",
+        ):
+            self.assertIn(token, html)
 
     def test_every_javascript_element_reference_exists(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
@@ -429,7 +432,7 @@ console.log(JSON.stringify({
 
     def test_service_worker_fetches_push_config_from_network_first(self):
         service_worker = (ROOT / "sw.js").read_text(encoding="utf-8")
-        self.assertIn('pans-plan-shell-v13', service_worker)
+        self.assertIn('pans-plan-shell-v14', service_worker)
         self.assertIn('const isNavigation = request.mode === "navigate" || url.pathname.endsWith("/index.html")', service_worker)
         self.assertIn('const liveRequest = new Request(request, { cache: "no-store" })', service_worker)
         self.assertIn('const isPushConfig = url.pathname.endsWith("/push-config.js")', service_worker)
@@ -515,6 +518,52 @@ console.log(JSON.stringify({
         self.assertNotIn("family=Inter", html)
         self.assertIn('body,body *{', html)
         self.assertIn('font-family:"JetBrains Mono"', html)
+
+
+    def test_day_chips_show_uppercase_weekday_and_day_month(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertIn("weekdaysShort[d.getDay()].toUpperCase()", html)
+        self.assertIn("String(d.getDate()).padStart(2,'0')+'.'+String(d.getMonth()+1).padStart(2,'0')", html)
+
+    def test_week_view_is_a_rolling_seven_day_window_starting_on_selected_date(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        week_dates = re.search(r"function weekDates\\(startISO\\)\\{.*?\\}", html)
+        week = re.search(r"function renderWeek\\(\\)\\{.*?\\n    \\}", html, re.S)
+        export = re.search(r"function weekTxt\\(\\)\\{.*?\\n    \\}", html, re.S)
+        self.assertIsNotNone(week_dates)
+        self.assertIsNotNone(week)
+        self.assertIsNotNone(export)
+        self.assertIn("weekDates(state.selectedDate)", week.group(0))
+        self.assertIn("weekDates(state.selectedDate)", export.group(0))
+        self.assertNotIn("mondayOf(state.selectedDate)", week.group(0))
+        self.assertIn("plan_tydzien_od_", html)
+
+    def test_clicking_calendar_date_switches_to_day_view(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        month = re.search(r"function renderMonth\\(\\)\\{.*?\\n    \\}", html, re.S)
+        self.assertIsNotNone(month)
+        self.assertIn("setView('day',false);selectedDateChange(iso)", month.group(0))
+        self.assertIn("function setView(view,shouldRender=true)", html)
+
+    def test_calendar_and_week_legends_use_explicit_stationary_and_remote_swatches(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertEqual(html.count('<i class="onsite"></i>Stacjonarne</span><span><i class="remote"></i>Zdalne</span>'), 2)
+        self.assertIn("dot.className='onsite'", html)
+        self.assertIn("dot.className='remote'", html)
+
+    def test_search_results_have_a_dedicated_scrollable_flex_region(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertIn(".search-panel{", html)
+        self.assertIn("height:calc(100dvh - 24px)", html)
+        self.assertIn("overflow:hidden!important", html)
+        self.assertIn("flex:1 1 0", html)
+        self.assertIn("overflow-y:auto", html)
+        self.assertIn("overscroll-behavior:contain", html)
+        search = re.search(r"function searchPlan\\(query\\)\\{.*?\\n    \\}", html, re.S)
+        self.assertIsNotNone(search)
+        self.assertIn("for(const [date,day] of Object.entries(state.days||{}))", search.group(0))
+        self.assertIn("for(const item of day.items||[])", search.group(0))
+        self.assertNotIn("slice(", search.group(0))
 
 
 if __name__ == "__main__":
