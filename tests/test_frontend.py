@@ -472,7 +472,13 @@ console.log(JSON.stringify({
     def test_ci_uses_current_setup_node_major(self):
         workflow = (ROOT / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8")
         self.assertIn("uses: actions/setup-node@v7", workflow)
-        self.assertIn("node-version: '22'", workflow)
+        self.assertIn("node-version: '26'", workflow)
+        self.assertIn("python-version: '3.15'", workflow)
+
+
+    def test_production_updater_uses_current_stable_python_line(self):
+        workflow = (ROOT / ".github" / "workflows" / "update_schedule.yml").read_text(encoding="utf-8")
+        self.assertIn("python-version: '3.15'", workflow)
 
 
 if __name__ == "__main__":
