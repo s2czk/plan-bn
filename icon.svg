@@ -1,26 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs>
-    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#ffd21a"/>
-      <stop offset=".42" stop-color="#ff5b20"/>
-      <stop offset=".74" stop-color="#ff238c"/>
-      <stop offset="1" stop-color="#9d1aff"/>
-    </linearGradient>
-    <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#ffffff"/>
-      <stop offset="1" stop-color="#d9fff7"/>
-    </linearGradient>
-    <linearGradient id="check" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#00f5d4"/>
-      <stop offset="1" stop-color="#00eaff"/>
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" rx="112" fill="#070b24"/>
-  <rect x="36" y="36" width="440" height="440" rx="100" fill="url(#tile)"/>
-  <circle cx="390" cy="112" r="94" fill="#fff" opacity=".12"/>
-  <circle cx="120" cy="390" r="110" fill="#24d8ca" opacity=".18"/>
-  <rect x="132" y="118" width="248" height="274" rx="35" fill="#17253f" fill-opacity=".92" stroke="url(#paper)" stroke-width="19"/>
-  <path d="M190 88v72M322 88v72M132 202h248" fill="none" stroke="url(#paper)" stroke-width="23" stroke-linecap="round"/>
-  <path d="m190 286 43 43 91-91" fill="none" stroke="url(#check)" stroke-width="29" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="364" cy="352" r="23" fill="#ffc15e"/>
+  <rect width="512" height="512" rx="72" fill="#050806"/>
+  <rect x="20" y="20" width="472" height="472" rx="52" fill="#080e0a" stroke="#326b43" stroke-width="8"/>
+  <path d="M142 166 230 256 142 346" fill="none" stroke="#55ff98" stroke-width="30" stroke-linecap="square" stroke-linejoin="miter"/>
+  <path d="M270 350H390" fill="none" stroke="#55ff98" stroke-width="30" stroke-linecap="square"/>
+  <circle cx="410" cy="102" r="12" fill="#55ff98"/>
 </svg>
