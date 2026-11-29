@@ -1,4 +1,4 @@
-const CACHE_NAME = "pans-plan-shell-v13";
+const CACHE_NAME = "pans-plan-shell-v14";
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg", "./push-config.js"];
 
 self.addEventListener("install", event => {
