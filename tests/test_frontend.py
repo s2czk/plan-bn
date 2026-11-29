@@ -29,7 +29,7 @@ class FrontendChecks(unittest.TestCase):
         self.assertIn(".class-card.cancelled{", html)
         self.assertIn(".class-card.cancelled:before", html)
         self.assertIn("color:#1c203d", html)
-        self.assertIn('<meta name="theme-color" content="#070b24">', html)
+        self.assertIn('<meta name="theme-color" content="#050806">', html)
 
     def test_neon_aurora_visual_quality_tokens_are_present(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
@@ -46,8 +46,8 @@ class FrontendChecks(unittest.TestCase):
 
     def test_manifest_is_valid_and_pwa_ready(self):
         manifest = json.loads((ROOT / "manifest.webmanifest").read_text(encoding="utf-8"))
-        self.assertEqual(manifest["background_color"], "#05091f")
-        self.assertEqual(manifest["theme_color"], "#070b24")
+        self.assertEqual(manifest["background_color"], "#050806")
+        self.assertEqual(manifest["theme_color"], "#050806")
         self.assertTrue(manifest["start_url"])
         self.assertTrue(manifest["icons"])
 
@@ -429,7 +429,7 @@ console.log(JSON.stringify({
 
     def test_service_worker_fetches_push_config_from_network_first(self):
         service_worker = (ROOT / "sw.js").read_text(encoding="utf-8")
-        self.assertIn('pans-plan-shell-v11', service_worker)
+        self.assertIn('pans-plan-shell-v12', service_worker)
         self.assertIn('const isNavigation = request.mode === "navigate" || url.pathname.endsWith("/index.html")', service_worker)
         self.assertIn('const liveRequest = new Request(request, { cache: "no-store" })', service_worker)
         self.assertIn('const isPushConfig = url.pathname.endsWith("/push-config.js")', service_worker)
@@ -479,6 +479,26 @@ console.log(JSON.stringify({
     def test_production_updater_uses_current_stable_python_line(self):
         workflow = (ROOT / ".github" / "workflows" / "update_schedule.yml").read_text(encoding="utf-8")
         self.assertIn("python-version: '3.15'", workflow)
+
+
+    def test_terminal_green_interface_uses_monospace_and_plain_dark_surfaces(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertIn("TERMINAL GREEN", html)
+        self.assertIn('font-family:"JetBrains Mono"', html)
+        self.assertIn("--terminal-green:#55ff98", html)
+        self.assertIn("body:before,body:after", html)
+        self.assertIn("backdrop-filter:none!important", html)
+        self.assertIn('id="weekStrip"', html)
+        self.assertIn('id="searchOverlay"', html)
+        self.assertIn('id="notificationsOverlay"', html)
+
+    def test_pwa_terminal_icon_and_cache_are_updated(self):
+        icon = (ROOT / "icon.svg").read_text(encoding="utf-8")
+        manifest = json.loads((ROOT / "manifest.webmanifest").read_text(encoding="utf-8"))
+        service_worker = (ROOT / "sw.js").read_text(encoding="utf-8")
+        self.assertIn("#55ff98", icon)
+        self.assertEqual(manifest["theme_color"], "#050806")
+        self.assertIn("pans-plan-shell-v12", service_worker)
 
 
 if __name__ == "__main__":
