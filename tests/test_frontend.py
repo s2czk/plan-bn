@@ -423,7 +423,8 @@ console.log(JSON.stringify({
         package_data = json.loads((ROOT / "cloudflare" / "package.json").read_text(encoding="utf-8"))
         self.assertEqual(package_data["scripts"]["deploy"], "wrangler deploy")
         self.assertEqual(package_data["scripts"]["preview"], "wrangler preview")
-        self.assertEqual(package_data["devDependencies"]["wrangler"], "4.158.0")
+        self.assertEqual(package_data["devDependencies"]["wrangler"], "4.169.0")
+        self.assertEqual(package_data["devDependencies"]["web-push"], "4.0.0")
         self.assertGreaterEqual(int(package_data["engines"]["node"].replace(">=", "")), 22)
 
     def test_service_worker_fetches_push_config_from_network_first(self):
@@ -454,6 +455,24 @@ console.log(JSON.stringify({
                       "Root directory", "npm install --no-audit --no-fund",
                       "npm run deploy", "Enable Preview Builds"):
             self.assertIn(value, setup)
+
+
+
+    def test_glass_aurora_skin_adds_soft_glass_surfaces_without_removing_existing_components(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertIn("GLASS AURORA", html)
+        self.assertIn("backdrop-filter:blur(22px) saturate(1.28)", html)
+        self.assertIn("rgba(19,37,66,.76)", html)
+        self.assertIn(".class-card.cancelled{", html)
+        self.assertIn("prefers-reduced-motion:reduce", html)
+        self.assertIn('id="weekStrip"', html)
+        self.assertIn('id="searchOverlay"', html)
+        self.assertIn('id="notificationsOverlay"', html)
+
+    def test_ci_uses_current_setup_node_major(self):
+        workflow = (ROOT / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8")
+        self.assertIn("uses: actions/setup-node@v7", workflow)
+        self.assertIn("node-version: '22'", workflow)
 
 
 if __name__ == "__main__":
