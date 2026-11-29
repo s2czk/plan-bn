@@ -459,8 +459,8 @@ def validate_day_source_text(date, source_text, day, red_frame_flags=None):
         # i czerwoną ramką. Brak ramki oznacza niepewny odczyt PDF — nie publikujemy.
         if expected_reason == "Zwolnienie lekarskie" and not red_frame:
             raise RuntimeError(
-                f"{date} {match.group(0)}: wykryto zwolnienie lekarskie w tekście, "
-                "ale nie wykryto czerwonej ramki karty PDF."
+                f"{date} {match.group(0)}: nie można potwierdzić statusu ODWOŁANE — "
+                "wykryto zwolnienie lekarskie w tekście, ale nie wykryto czerwonej ramki karty PDF."
             )
         expected = {
             "przedmiot": (normalize_subject_title(item.get("title", "")), normalize_subject_title(expected_title)),
