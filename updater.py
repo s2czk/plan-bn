@@ -17,7 +17,6 @@ import requests
 from bs4 import BeautifulSoup
 
 COURSE_URL = "https://www.edukacja.pans-koszalin.pl/course/view.php?id=9443"
-FALLBACK_RESOURCE_URL = "https://www.edukacja.pans-koszalin.pl/mod/resource/view.php?id=134991"
 HASH_FILE = "last_hash.txt"
 OUTPUT_JSON = "schedule.json"
 NOTIFICATIONS_JSON = "notifications.json"
@@ -25,7 +24,7 @@ PUSH_PAYLOAD_FILE = "push_payload.json"
 PENDING_PUSH_FILE = "pending_push.json"
 UPDATE_SEQUENCE_FILE = "update_sequence.txt"
 PARSER_VERSION_FILE = "parser_version.txt"
-PARSER_VERSION = "12"
+PARSER_VERSION = "13"
 WARSAW_TZ = ZoneInfo("Europe/Warsaw")
 
 
@@ -45,37 +44,96 @@ MONTHS_MAP = {
 }
 
 
+def select_bn_resource_candidate(candidates):
+    """Wybiera najnowszy jednoznaczny plan BN I stopnia — studia stacjonarne."""
+    eligible = []
+    for item in candidates:
+        searchable = " ".join((item.get("label", ""), item.get("title", ""))).casefold()
+        tokens = set(re.findall(r"[a-z0-9]+", searchable))
+        if not {"bn", "1", "stacjonarne"}.issubset(tokens):
+            continue
+        if "mgr" in tokens or "niestacjonarne" in tokens:
+            continue
+        eligible.append(item)
+
+    if not eligible:
+        raise RuntimeError(
+            "Na stronie kursu nie znaleziono planu BN I stopnia dla studiów stacjonarnych. "
+            "Nie używam starego adresu zapasowego, aby nie opublikować nieaktualnego planu."
+        )
+
+    dated = []
+    undated = []
+    for item in eligible:
+        searchable = " ".join((item.get("label", ""), item.get("title", "")))
+        match = re.search(
+            r"\\b(20\\d{2})[\\s._/-]+([01]?\\d)[\\s._/-]+([0-3]?\\d)\\b",
+            searchable,
+        )
+        parsed_date = None
+        if match:
+            try:
+                parsed_date = datetime.strptime(
+                    f"{match.group(1)}-{int(match.group(2)):02d}-{int(match.group(3)):02d}",
+                    "%Y-%m-%d",
+                ).date()
+            except ValueError:
+                parsed_date = None
+        if parsed_date is None:
+            undated.append(item)
+        else:
+            dated.append((parsed_date, item))
+
+    if dated and undated:
+        raise RuntimeError(
+            "Znaleziono zarówno datowane, jak i niedatowane plany BN I stacjonarne. "
+            "Nie można bezpiecznie ustalić najnowszego dokumentu."
+        )
+    if not dated:
+        if len(eligible) != 1:
+            raise RuntimeError(
+                "Znaleziono kilka planów BN I stacjonarne bez daty w nazwie. "
+                "Wybór pierwszego dokumentu byłby niebezpieczny."
+            )
+        return eligible[0]
+
+    newest_date = max(entry[0] for entry in dated)
+    newest = [item for candidate_date, item in dated if candidate_date == newest_date]
+    if len(newest) != 1:
+        raise RuntimeError(
+            f"Znaleziono {len(newest)} planów BN I stacjonarne z tą samą najnowszą datą "
+            f"{newest_date:%Y-%m-%d}; wybór jest niejednoznaczny."
+        )
+    return newest[0]
+
+
 def find_bn_resource_link():
-    """Znajduje aktualny zasób planu BN I stopnia, studia stacjonarne."""
+    """Pobiera stronę kursu i wybiera najnowszy, jednoznaczny plan BN I stacjonarne."""
     try:
         response = requests.get(COURSE_URL, headers=HEADERS, timeout=25)
         response.raise_for_status()
-        soup = BeautifulSoup(response.text, "html.parser")
-        candidates = []
-        for anchor in soup.find_all("a", href=True):
-            label = " ".join(anchor.get_text().split()).casefold()
-            href = anchor["href"]
-            if "mod/resource/view.php" in href:
-                candidates.append({
-                    "label": label,
-                    "url": urljoin(COURSE_URL, href),
-                    "title": " ".join(str(anchor.get("title", "")).split()),
-                })
-        print("ZASOBY PDF NA STRONIE KURSU: " + json.dumps(candidates, ensure_ascii=False))
-        bn_candidates = [
-            item for item in candidates
-            if "bn" in item["label"]
-            and "mgr" not in item["label"]
-            and "niestacjonarne" not in item["label"]
-        ]
-        print("KANDYDACI BN I STACJONARNE: " + json.dumps(bn_candidates, ensure_ascii=False))
-        if bn_candidates:
-            selected = bn_candidates[0]
-            print("WYBRANY PDF BN: " + json.dumps(selected, ensure_ascii=False))
-            return selected["url"], selected["label"]
-    except Exception as exc:
-        print(f"Ostrzeżenie podczas skanowania kursu: {exc}")
-    return FALLBACK_RESOURCE_URL, "plan BN I stacjonarne (link bezpośredni)"
+    except requests.RequestException as exc:
+        raise RuntimeError(
+            "Nie udało się odczytać strony kursu PANS. Aktualizacja została zatrzymana; "
+            "nie zostanie użyty stary adres PDF."
+        ) from exc
+
+    soup = BeautifulSoup(response.text, "html.parser")
+    candidates = []
+    for anchor in soup.find_all("a", href=True):
+        label = " ".join(anchor.get_text().split()).casefold()
+        href = anchor["href"]
+        if "mod/resource/view.php" in href:
+            candidates.append({
+                "label": label,
+                "url": urljoin(COURSE_URL, href),
+                "title": " ".join(str(anchor.get("title", "")).split()),
+            })
+
+    print("ZASOBY PDF NA STRONIE KURSU: " + json.dumps(candidates, ensure_ascii=False))
+    selected = select_bn_resource_candidate(candidates)
+    print("WYBRANY PDF BN: " + json.dumps(selected, ensure_ascii=False))
+    return selected["url"], selected["label"]
 
 
 def time_to_minutes(value):
@@ -771,6 +829,61 @@ def group_change_notifications(changes, update_id, created_at):
     return summaries
 
 
+def build_plan_publication_notification(update_id, created_at, source_label=""):
+    """Tworzy alert, gdy pojawił się nowy plik planu, choć dane zajęć się nie zmieniły."""
+    publication_date = created_at.split(" ", 1)[0]
+    source_detail = f"Nowy dokument źródłowy: {source_label}." if source_label else "Zmieniono dokument źródłowy planu."
+    event = {
+        "id": f"{update_id}-published",
+        "date": publication_date,
+        "type": "published",
+        "title": "Opublikowano nowy plan",
+        "message": "Plan BN I stacjonarne",
+        "details": [
+            source_detail,
+            "Nie wykryto zmian w odczytanych zajęciach względem poprzedniej wersji.",
+        ],
+        "created_at": created_at,
+    }
+    return [{
+        "id": f"{update_id}-publication",
+        "date": publication_date,
+        "type": "summary",
+        "title": "Opublikowano nowy plan zajęć",
+        "message": "PANS opublikowała nową wersję planu BN I stacjonarne. Nie wykryto zmian w odczytanych zajęciach.",
+        "push_message": (
+            "NOWY PLAN: opublikowano nową wersję planu BN I stacjonarne. "
+            "Odczytany harmonogram nie różni się od poprzedniej wersji. Sprawdź aktualny plan."
+        ),
+        "events": [event],
+        "created_at": created_at,
+        "url": f"./?date={publication_date}",
+    }]
+
+
+def build_update_notifications(
+    old_days,
+    new_days,
+    old_hash,
+    current_hash,
+    publication_changed,
+    parser_only_refresh,
+    update_id,
+    created_at,
+    source_label="",
+):
+    """Łączy diff zajęć z alertem o nowej publikacji PDF bez zmian w harmonogramie."""
+    if parser_only_refresh or not old_days or not old_hash:
+        return []
+
+    raw_changes = build_change_notifications(old_days, new_days, update_id, created_at)
+    if raw_changes:
+        return group_change_notifications(raw_changes, update_id, created_at)
+    if publication_changed:
+        return build_plan_publication_notification(update_id, created_at, source_label)
+    return []
+
+
 def keep_recent_notifications(notifications, now=None):
     """Pozostawia tylko siedmiodniową historię powiadomień."""
     now = now or local_now()
@@ -922,6 +1035,15 @@ def main():
         raise RuntimeError("Pobrany zasób nie wygląda na plik PDF — poprzedni plan pozostaje bez zmian.")
     current_hash = hashlib.sha256(pdf_bytes).hexdigest()
 
+    old_payload = read_json_if_exists(OUTPUT_JSON, {"days": {}})
+    old_days = old_payload.get("days") or {}
+    old_source_url = str(old_payload.get("source_url") or "").strip()
+    old_source_label = str(old_payload.get("source_label") or "").strip()
+    source_changed = bool(
+        (old_source_url and old_source_url != url)
+        or (old_source_label and old_source_label != label)
+    )
+
     old_hash = ""
     if os.path.exists(HASH_FILE):
         with open(HASH_FILE, "r", encoding="utf-8") as handle:
@@ -933,12 +1055,13 @@ def main():
     except (OSError, ValueError):
         update_sequence = 0
 
-    if old_hash and old_hash != current_hash:
+    publication_changed = bool(old_hash and (old_hash != current_hash or source_changed))
+    if publication_changed:
         update_sequence += 1
     transition_id = f"{update_sequence}-{current_hash[:12]}"
 
-    if old_hash == current_hash and not parser_changed and os.path.exists(OUTPUT_JSON):
-        print("PDF i wersja parsera nie zmieniły się — pomijam przetwarzanie.")
+    if old_hash == current_hash and not source_changed and not parser_changed and os.path.exists(OUTPUT_JSON):
+        print("PDF, źródło i wersja parsera nie zmieniły się — pomijam przetwarzanie.")
         pending_notifications = read_pending_notifications()
         write_pending_notifications(pending_notifications)
         write_push_payload(pending_notifications)
@@ -950,8 +1073,6 @@ def main():
             write_json_atomic(NOTIFICATIONS_JSON, existing)
         return
 
-    old_payload = read_json_if_exists(OUTPUT_JSON, {"days": {}})
-    old_days = old_payload.get("days") or {}
     days_dict = {}
     with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
         if not pdf.pages:
@@ -1002,19 +1123,35 @@ def main():
     validate_schedule(days_dict)
     now = local_now()
     now_text = now.strftime("%Y-%m-%d %H:%M")
-    payload = {"last_updated": now_text, "source_label": label, "days": days_dict}
+    payload = {
+        "last_updated": now_text,
+        "source_label": label,
+        "source_url": url,
+        "source_sha256": current_hash,
+        "parser_version": PARSER_VERSION,
+        "days": days_dict,
+    }
 
     # Zmiana samego parsera nie jest zmianą planu. Jeśli równocześnie zmienił się PDF,
     # porównujemy jednak stary i nowy plan, aby nie zgubić prawdziwej aktualizacji.
     previous = read_json_if_exists(NOTIFICATIONS_JSON, {"changes": []})
     history = keep_recent_notifications(previous.get("changes", []), now)
-    parser_only_refresh = parser_changed and old_hash == current_hash
+    parser_only_refresh = parser_changed and old_hash == current_hash and not source_changed
+    current_notifications = build_update_notifications(
+        old_days=old_days,
+        new_days=days_dict,
+        old_hash=old_hash,
+        current_hash=current_hash,
+        publication_changed=publication_changed,
+        parser_only_refresh=parser_only_refresh,
+        update_id=transition_id,
+        created_at=now_text,
+        source_label=label,
+    )
     if parser_only_refresh or not old_days or not old_hash:
-        current_notifications = []
         print("Przeliczenie parsera / inicjalizacja danych — bez powiadomienia o zmianach.")
-    else:
-        raw_changes = build_change_notifications(old_days, days_dict, transition_id, now_text)
-        current_notifications = group_change_notifications(raw_changes, transition_id, now_text)
+    elif publication_changed and not current_notifications:
+        print("Wykryto nową publikację PDF, ale nie utworzono powiadomienia — sprawdź logikę diff.")
 
     known_ids = {item.get("id") for item in history}
     history.extend(item for item in current_notifications if item.get("id") not in known_ids)
