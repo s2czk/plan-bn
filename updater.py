@@ -1019,6 +1019,18 @@ def write_pending_notifications(notifications, updated_at=None):
     write_json_atomic(PENDING_PUSH_FILE, payload)
 
 
+def source_identity_changed(old_payload, source_url, source_label):
+    """Wykrywa zmianę identyfikatora/nazwy zasobu Moodle, również przy identycznym PDF."""
+    if not isinstance(old_payload, dict):
+        return False
+    old_url = str(old_payload.get("source_url") or "").strip()
+    old_label = str(old_payload.get("source_label") or "").strip()
+    return bool(
+        (old_url and old_url != str(source_url or "").strip())
+        or (old_label and old_label != str(source_label or "").strip())
+    )
+
+
 def main():
     parser_version = ""
     if os.path.exists(PARSER_VERSION_FILE):
@@ -1037,12 +1049,7 @@ def main():
 
     old_payload = read_json_if_exists(OUTPUT_JSON, {"days": {}})
     old_days = old_payload.get("days") or {}
-    old_source_url = str(old_payload.get("source_url") or "").strip()
-    old_source_label = str(old_payload.get("source_label") or "").strip()
-    source_changed = bool(
-        (old_source_url and old_source_url != url)
-        or (old_source_label and old_source_label != label)
-    )
+    source_changed = source_identity_changed(old_payload, url, label)
 
     old_hash = ""
     if os.path.exists(HASH_FILE):
