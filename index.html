@@ -841,7 +841,7 @@
       const read=getStoredSet(readIdsKey),unread=state.notifications.filter(n=>!read.has(n.id)).length;
       const badge=$('unreadDot');badge.textContent=unread>99?'99+':String(unread);badge.style.display=unread?'inline-flex':'none';
     }
-    function notificationTypeLabel(type){return type==='added'?'DODANO':type==='cancelled'?'ODWOŁANO':type==='restored'?'PRZYWRÓCONO':type==='changed'?'ZMIENIONO':'ZMIANA'}
+    function notificationTypeLabel(type){return type==='added'?'DODANO':type==='cancelled'?'ODWOŁANO':type==='restored'?'PRZYWRÓCONO':type==='changed'?'ZMIENIONO':type==='published'?'NOWY PLAN':'ZMIANA'}
     function renderNotifications(){
       const host=$('notificationList');host.innerHTML='';
       if(!state.notifications.length){host.innerHTML='<div class="empty-state">Brak zmian w planie z ostatnich 7 dni.</div>';updateUnreadDot();return}

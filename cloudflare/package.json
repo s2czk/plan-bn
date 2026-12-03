@@ -15,7 +15,6 @@
     "@block65/webcrypto-web-push": "2.0.0"
   },
   "devDependencies": {
-    "wrangler": "4.169.1",
-    "web-push": "4.0.0"
+    "wrangler": "4.170.0"
   }
 }

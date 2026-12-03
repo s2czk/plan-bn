@@ -83,3 +83,17 @@ W katalogu `cloudflare`:
 - `npm run preview` — uruchamia Preview (wymaga oddzielnej konfiguracji zasobów, dlatego Preview Builds są obecnie wyłączone).
 
 Sekretów `VAPID_PRIVATE_KEY` i `DISPATCH_TOKEN` nie umieszczaj w repozytorium.
+
+## 6. Wykrywanie publikacji i kontrola niezawodności
+
+Aktualizator sprawdza stronę kursu PANS, a następnie wybiera najnowszy jednoznaczny dokument **BN I stopnia — studia stacjonarne** na podstawie daty w nazwie zasobu. Nie używa już starego, wpisanego na stałe adresu PDF, gdy strona kursu jest niedostępna albo wybór dokumentu jest niejednoznaczny — taki przebieg kończy się błędem zamiast cichego sprawdzania nieaktualnego planu.
+
+`schedule.json` zapisuje adres zasobu, nazwę oraz SHA-256 PDF. `audit_plan.py` ponownie pobiera dokument i sprawdza zgodność tych trzech wartości przed publikacją danych. Dzięki temu etap audytu potwierdza, że parser i audyt pracowały na tym samym źródle.
+
+Powiadomienie powstaje w dwóch sytuacjach:
+- gdy zmienią się konkretne zajęcia — system wysyła wykaz zmian;
+- gdy zostanie opublikowany nowy dokument lub zmieni się zasób Moodle, ale odczytane zajęcia pozostaną identyczne — system wysyła osobny komunikat **NOWY PLAN**.
+
+Automatyczna kontrola działa trzy razy na godzinę, o minutach 07, 27 i 47 w strefie `Europe/Warsaw`, zamiast uruchamiać się na początku każdej godziny. GitHub Actions nadal może opóźniać lub pomijać zaplanowane uruchomienia przy przeciążeniu platformy; przesunięcie minut ogranicza ryzyko, ale nie daje gwarancji czasu rzeczywistego. Nieudana kontrola próbuje dodatkowo wysłać Push o awarii, aby problem nie pozostał niewidoczny.
+
+Po zmianie frontendu Service Worker używa cache `pans-plan-shell-v15`, więc instalowana PWA pobiera odświeżony interfejs powiadomień.

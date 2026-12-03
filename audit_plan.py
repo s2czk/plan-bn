@@ -205,6 +205,20 @@ def main():
 
     stored_payload = json.loads(Path("schedule.json").read_text(encoding="utf-8"))
     stored_days = stored_payload.get("days") or {}
+    if stored_payload.get("source_url") != resource_url:
+        raise RuntimeError(
+            "Adres źródłowego PDF zmienił się między aktualizacją a audytem. "
+            "Przerwano publikację, aby nie zatwierdzić danych z innego dokumentu."
+        )
+    if stored_payload.get("source_label") != label:
+        raise RuntimeError(
+            "Nazwa źródłowego PDF zmieniła się między aktualizacją a audytem. "
+            "Przerwano publikację, aby zachować spójność metadanych."
+        )
+    if stored_payload.get("source_sha256") != source_hash:
+        raise RuntimeError(
+            "Suma kontrolna PDF w schedule.json nie zgadza się z dokumentem audytowanym."
+        )
     comparison = compare_days(stored_days, parsed_days)
     overlaps = check_overlaps(parsed_days)
     cancelled_by_reason = {}

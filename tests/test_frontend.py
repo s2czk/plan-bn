@@ -426,13 +426,32 @@ console.log(JSON.stringify({
         package_data = json.loads((ROOT / "cloudflare" / "package.json").read_text(encoding="utf-8"))
         self.assertEqual(package_data["scripts"]["deploy"], "wrangler deploy")
         self.assertEqual(package_data["scripts"]["preview"], "wrangler preview")
-        self.assertEqual(package_data["devDependencies"]["wrangler"], "4.169.1")
-        self.assertEqual(package_data["devDependencies"]["web-push"], "4.0.0")
+        self.assertEqual(package_data["devDependencies"]["wrangler"], "4.170.0")
+        self.assertNotIn("web-push", package_data["devDependencies"])
         self.assertGreaterEqual(int(package_data["engines"]["node"].replace(">=", "")), 22)
+
+    def test_new_plan_publication_has_a_distinct_notification_label(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertIn("type==='published'?'NOWY PLAN'", html)
+
+    def test_schedule_polling_avoids_top_of_hour_and_has_three_checks_per_hour(self):
+        workflow = (ROOT / ".github" / "workflows" / "update_schedule.yml").read_text(encoding="utf-8")
+        self.assertIn("cron: '7,27,47 6-23 * * *'", workflow)
+        self.assertIn("timezone: 'Europe/Warsaw'", workflow)
+
+    def test_workflow_contains_push_alert_for_automation_failures(self):
+        workflow = (ROOT / ".github" / "workflows" / "update_schedule.yml").read_text(encoding="utf-8")
+        self.assertIn("if: ${{ failure() }}", workflow)
+        self.assertIn("Błąd aktualizacji planu PANS", workflow)
+
+    def test_schedule_audit_checks_source_identity_and_checksum(self):
+        audit = (ROOT / "audit_plan.py").read_text(encoding="utf-8")
+        self.assertIn('stored_payload.get("source_url") != resource_url', audit)
+        self.assertIn('stored_payload.get("source_sha256") != source_hash', audit)
 
     def test_service_worker_fetches_push_config_from_network_first(self):
         service_worker = (ROOT / "sw.js").read_text(encoding="utf-8")
-        self.assertIn('pans-plan-shell-v14', service_worker)
+        self.assertIn('pans-plan-shell-v15', service_worker)
         self.assertIn('const isNavigation = request.mode === "navigate" || url.pathname.endsWith("/index.html")', service_worker)
         self.assertIn('const liveRequest = new Request(request, { cache: "no-store" })', service_worker)
         self.assertIn('const isPushConfig = url.pathname.endsWith("/push-config.js")', service_worker)
@@ -490,7 +509,7 @@ console.log(JSON.stringify({
         service_worker = (ROOT / "sw.js").read_text(encoding="utf-8")
         self.assertIn("#00ff00", icon)
         self.assertEqual(manifest["theme_color"], "#050806")
-        self.assertIn("pans-plan-shell-v14", service_worker)
+        self.assertIn("pans-plan-shell-v15", service_worker)
 
 
     def test_terminal_options_have_distinct_phosphor_color_coding(self):

@@ -1,6 +1,9 @@
 import unittest
+from unittest.mock import patch
 
-from updater import build_change_notifications, clean_subject_title, extract_group_labels, extract_red_status_boxes, extract_red_frame_flags, group_change_notifications, merge_adjacent_blocks, merge_pending_notifications, parse_single_page, parse_week_page_words, validate_day_source_text, validate_pdf_page_coverage, validate_schedule
+from requests.exceptions import Timeout
+
+from updater import build_change_notifications, build_update_notifications, clean_subject_title, extract_group_labels, extract_red_status_boxes, extract_red_frame_flags, find_bn_resource_link, group_change_notifications, merge_adjacent_blocks, merge_pending_notifications, parse_single_page, parse_week_page_words, select_bn_resource_candidate, source_identity_changed, validate_day_source_text, validate_pdf_page_coverage, validate_schedule
 
 
 def block(start, end, title="Ekonomia", lecturer="dr A. Kowalski", class_type="wykład", remote=True, room=""):
@@ -13,6 +16,69 @@ def block(start, end, title="Ekonomia", lecturer="dr A. Kowalski", class_type="w
         "remote": remote,
         "room": room,
     }
+
+
+class ResourceSelectionTests(unittest.TestCase):
+    def candidate(self, label, resource_id):
+        return {
+            "label": label,
+            "title": "",
+            "url": f"https://www.edukacja.pans-koszalin.pl/mod/resource/view.php?id={resource_id}",
+        }
+
+    def test_course_page_failure_never_uses_a_stale_fallback_pdf(self):
+        with patch("updater.requests.get", side_effect=Timeout("timeout")):
+            with self.assertRaisesRegex(RuntimeError, "nie zostanie użyty stary adres PDF"):
+                find_bn_resource_link()
+
+    def test_source_identity_detects_new_resource_even_when_pdf_hash_is_unchanged(self):
+        old = {
+            "source_url": "https://www.edukacja.pans-koszalin.pl/mod/resource/view.php?id=100",
+            "source_label": "plan bn 1 stacjonarne 2026 11 27 plik",
+        }
+        self.assertFalse(source_identity_changed(old, old["source_url"], old["source_label"]))
+        self.assertTrue(source_identity_changed(
+            old,
+            "https://www.edukacja.pans-koszalin.pl/mod/resource/view.php?id=200",
+            old["source_label"],
+        ))
+        self.assertTrue(source_identity_changed(
+            old,
+            old["source_url"],
+            "plan bn 1 stacjonarne 2026 12 03 plik",
+        ))
+        self.assertFalse(source_identity_changed({}, old["source_url"], old["source_label"]))
+
+
+    def test_selects_the_newest_dated_bn_first_degree_stationary_pdf(self):
+        selected = select_bn_resource_candidate([
+            self.candidate("plan bn 1 stacjonarne 2026 11 27 plik", "old"),
+            self.candidate("plan bn 1 mgr stacjonarne 2026 12 05 plik", "mgr"),
+            self.candidate("plan bn 1 niestacjonarne 2026 12 06 plik", "weekend"),
+            self.candidate("plan bn 1 stacjonarne 2026 12 03 plik", "new"),
+        ])
+        self.assertTrue(selected["url"].endswith("id=new"))
+
+    def test_resource_selection_fails_closed_when_no_matching_plan_exists(self):
+        with self.assertRaisesRegex(RuntimeError, "Nie używam starego adresu zapasowego"):
+            select_bn_resource_candidate([
+                self.candidate("plan bn 1 mgr stacjonarne 2026 12 05 plik", "mgr"),
+                self.candidate("plan bn 1 niestacjonarne 2026 12 06 plik", "weekend"),
+            ])
+
+    def test_resource_selection_rejects_ambiguous_latest_date(self):
+        with self.assertRaisesRegex(RuntimeError, "wybór jest niejednoznaczny"):
+            select_bn_resource_candidate([
+                self.candidate("plan bn 1 stacjonarne 2026 12 03 plik A", "a"),
+                self.candidate("plan bn 1 stacjonarne 2026 12 03 plik B", "b"),
+            ])
+
+    def test_resource_selection_rejects_mixed_dated_and_undated_candidates(self):
+        with self.assertRaisesRegex(RuntimeError, "datowane, jak i niedatowane"):
+            select_bn_resource_candidate([
+                self.candidate("plan bn 1 stacjonarne 2026 12 03 plik", "dated"),
+                self.candidate("plan bn 1 stacjonarne aktualny plik", "undated"),
+            ])
 
 
 class RedStatusBoxExtractionTests(unittest.TestCase):
@@ -323,6 +389,80 @@ class NotificationDiffTests(unittest.TestCase):
     def test_unchanged_plan_has_no_notifications(self):
         day = {"mode": "ZDALNE", "items": [{"time": "15:00-16:30", "title": "Ekonomia", "lecturer": "dr A. Kowalski", "type": "wykład"}]}
         self.assertEqual(build_change_notifications({"2026-11-12": day}, {"2026-11-12": day}, "abc"), [])
+
+    def test_new_pdf_version_without_class_changes_creates_publication_alert(self):
+        day = {"mode": "ZDALNE", "items": [
+            {"time": "15:00-16:30", "title": "Ekonomia", "lecturer": "dr A. Kowalski", "type": "wykład"}
+        ]}
+        notifications = build_update_notifications(
+            old_days={"2026-11-12": day},
+            new_days={"2026-11-12": day},
+            old_hash="old-pdf-hash",
+            current_hash="new-pdf-hash",
+            publication_changed=True,
+            parser_only_refresh=False,
+            update_id="new-version",
+            created_at="2026-12-03 10:15",
+            source_label="plan bn 1 stacjonarne 2026 12 03 plik",
+        )
+        self.assertEqual(len(notifications), 1)
+        summary = notifications[0]
+        self.assertEqual(summary["type"], "summary")
+        self.assertEqual(summary["title"], "Opublikowano nowy plan zajęć")
+        self.assertIn("NOWY PLAN", summary["push_message"])
+        self.assertEqual(summary["events"][0]["type"], "published")
+        self.assertIn("2026 12 03", summary["events"][0]["details"][0])
+
+    def test_new_source_link_with_identical_pdf_can_create_publication_alert(self):
+        day = {"mode": "ZDALNE", "items": []}
+        notifications = build_update_notifications(
+            old_days={"2026-11-12": day},
+            new_days={"2026-11-12": day},
+            old_hash="same-pdf-hash",
+            current_hash="same-pdf-hash",
+            publication_changed=True,
+            parser_only_refresh=False,
+            update_id="new-moodle-resource",
+            created_at="2026-12-03 10:15",
+            source_label="plan bn 1 stacjonarne 2026 12 03 plik",
+        )
+        self.assertEqual(len(notifications), 1)
+        self.assertEqual(notifications[0]["events"][0]["type"], "published")
+
+    def test_parser_only_refresh_does_not_create_publication_alert(self):
+        day = {"mode": "ZDALNE", "items": []}
+        notifications = build_update_notifications(
+            old_days={"2026-11-12": day},
+            new_days={"2026-11-12": day},
+            old_hash="same-pdf-hash",
+            current_hash="same-pdf-hash",
+            publication_changed=False,
+            parser_only_refresh=True,
+            update_id="parser-only",
+            created_at="2026-12-03 10:15",
+        )
+        self.assertEqual(notifications, [])
+
+    def test_real_class_changes_take_precedence_over_generic_publication_alert(self):
+        old = {"mode": "ZDALNE", "items": [
+            {"time": "15:00-16:30", "title": "Ekonomia", "lecturer": "dr A. Kowalski", "type": "wykład"}
+        ]}
+        new = {"mode": "ZDALNE", "items": [
+            {"time": "16:00-17:30", "title": "Ekonomia", "lecturer": "dr A. Kowalski", "type": "wykład"}
+        ]}
+        notifications = build_update_notifications(
+            old_days={"2026-11-12": old},
+            new_days={"2026-11-12": new},
+            old_hash="old-pdf-hash",
+            current_hash="new-pdf-hash",
+            publication_changed=True,
+            parser_only_refresh=False,
+            update_id="changed-version",
+            created_at="2026-12-03 10:15",
+        )
+        self.assertEqual(len(notifications), 1)
+        self.assertEqual(notifications[0]["events"][0]["type"], "changed")
+        self.assertNotEqual(notifications[0]["title"], "Opublikowano nowy plan zajęć")
 
     def test_time_change_is_reported(self):
         old = {"mode": "ZDALNE", "items": [{"time": "15:00-16:30", "title": "Ekonomia", "lecturer": "dr A. Kowalski", "type": "wykład"}]}
