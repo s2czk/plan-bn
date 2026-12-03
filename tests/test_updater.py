@@ -1,6 +1,9 @@
 import unittest
+from unittest.mock import patch
 
-from updater import build_change_notifications, build_update_notifications, clean_subject_title, extract_group_labels, extract_red_status_boxes, extract_red_frame_flags, group_change_notifications, merge_adjacent_blocks, merge_pending_notifications, parse_single_page, parse_week_page_words, select_bn_resource_candidate, validate_day_source_text, validate_pdf_page_coverage, validate_schedule
+from requests.exceptions import Timeout
+
+from updater import build_change_notifications, build_update_notifications, clean_subject_title, extract_group_labels, extract_red_status_boxes, extract_red_frame_flags, find_bn_resource_link, group_change_notifications, merge_adjacent_blocks, merge_pending_notifications, parse_single_page, parse_week_page_words, select_bn_resource_candidate, source_identity_changed, validate_day_source_text, validate_pdf_page_coverage, validate_schedule
 
 
 def block(start, end, title="Ekonomia", lecturer="dr A. Kowalski", class_type="wykład", remote=True, room=""):
@@ -22,6 +25,30 @@ class ResourceSelectionTests(unittest.TestCase):
             "title": "",
             "url": f"https://www.edukacja.pans-koszalin.pl/mod/resource/view.php?id={resource_id}",
         }
+
+    def test_course_page_failure_never_uses_a_stale_fallback_pdf(self):
+        with patch("updater.requests.get", side_effect=Timeout("timeout")):
+            with self.assertRaisesRegex(RuntimeError, "nie zostanie użyty stary adres PDF"):
+                find_bn_resource_link()
+
+    def test_source_identity_detects_new_resource_even_when_pdf_hash_is_unchanged(self):
+        old = {
+            "source_url": "https://www.edukacja.pans-koszalin.pl/mod/resource/view.php?id=100",
+            "source_label": "plan bn 1 stacjonarne 2026 11 27 plik",
+        }
+        self.assertFalse(source_identity_changed(old, old["source_url"], old["source_label"]))
+        self.assertTrue(source_identity_changed(
+            old,
+            "https://www.edukacja.pans-koszalin.pl/mod/resource/view.php?id=200",
+            old["source_label"],
+        ))
+        self.assertTrue(source_identity_changed(
+            old,
+            old["source_url"],
+            "plan bn 1 stacjonarne 2026 12 03 plik",
+        ))
+        self.assertFalse(source_identity_changed({}, old["source_url"], old["source_label"]))
+
 
     def test_selects_the_newest_dated_bn_first_degree_stationary_pdf(self):
         selected = select_bn_resource_candidate([
