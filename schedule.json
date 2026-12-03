@@ -1,6 +1,9 @@
 {
-  "last_updated": "2026-11-27 15:30",
-  "source_label": "plan bn 1 stacjonarne 2026 11 27 plik",
+  "last_updated": "2026-12-03 20:35",
+  "source_label": "plan bn 1 stacjonarne 2026 12 03 plik",
+  "source_url": "https://www.edukacja.pans-koszalin.pl/mod/resource/view.php?id=136820",
+  "source_sha256": "9d4595b0a5b29f9d549432d24ba72b8b12f0982e87842131b4fa787430f71207",
+  "parser_version": "13",
   "days": {
     "2026-09-28": {
       "mode": "STACJONARNE",
@@ -1684,7 +1687,7 @@
           "lecturer": "mgr Andrzej Kubiś",
           "type": "ćwiczenia",
           "mode": "STACJONARNE",
-          "room": "BRAK SALI"
+          "room": "207"
         },
         {
           "time": "09:45-11:15",
@@ -1692,7 +1695,7 @@
           "lecturer": "mgr Andrzej Kubiś",
           "type": "ćwiczenia",
           "mode": "STACJONARNE",
-          "room": "BRAK SALI"
+          "room": "207"
         },
         {
           "time": "11:30-12:15",
@@ -1700,7 +1703,7 @@
           "lecturer": "mgr Andrzej Kubiś",
           "type": "ćwiczenia",
           "mode": "STACJONARNE",
-          "room": "BRAK SALI"
+          "room": "207"
         },
         {
           "time": "12:30-14:00",
@@ -1708,7 +1711,7 @@
           "lecturer": "mgr Adam Nowak",
           "type": "ćwiczenia",
           "mode": "STACJONARNE",
-          "room": "BRAK SALI"
+          "room": "HALA SPORTOWA"
         },
         {
           "time": "14:15-15:45",
@@ -1716,7 +1719,7 @@
           "lecturer": "mgr Adam Nowak",
           "type": "ćwiczenia",
           "mode": "STACJONARNE",
-          "room": "BRAK SALI"
+          "room": "HALA SPORTOWA"
         }
       ]
     },
@@ -1729,7 +1732,7 @@
           "lecturer": "dr Adam Czarnecki",
           "type": "ćwiczenia",
           "mode": "STACJONARNE",
-          "room": "BRAK SALI"
+          "room": "105"
         },
         {
           "time": "09:45-10:30",
@@ -1737,7 +1740,7 @@
           "lecturer": "dr Adam Czarnecki",
           "type": "ćwiczenia",
           "mode": "STACJONARNE",
-          "room": "BRAK SALI"
+          "room": "105"
         }
       ]
     },
@@ -1750,31 +1753,28 @@
       "items": []
     },
     "2026-12-16": {
-      "mode": "STACJONARNE",
+      "mode": "ZDALNE",
       "items": [
         {
           "time": "15:00-16:30",
           "title": "Podstawy ekonomii",
           "lecturer": "dr Małgorzata Guzińska",
           "type": "ćwiczenia",
-          "mode": "STACJONARNE",
-          "room": "BRAK SALI"
+          "mode": "ZDALNE"
         },
         {
           "time": "16:45-18:15",
           "title": "Podstawy ekonomii",
           "lecturer": "dr Małgorzata Guzińska",
           "type": "ćwiczenia",
-          "mode": "STACJONARNE",
-          "room": "BRAK SALI"
+          "mode": "ZDALNE"
         },
         {
           "time": "18:30-20:00",
           "title": "Podstawy socjologii",
           "lecturer": "dr Danuta Apanel",
           "type": "ćwiczenia",
-          "mode": "STACJONARNE",
-          "room": "BRAK SALI"
+          "mode": "ZDALNE"
         }
       ]
     },
