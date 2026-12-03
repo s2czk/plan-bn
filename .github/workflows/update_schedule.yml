@@ -17,7 +17,7 @@ on:
       - 'tests/**'
       - '.github/workflows/update_schedule.yml'
   schedule:
-    - cron: '0 6-23 * * *'
+    - cron: '7,27,47 6-23 * * *'
       timezone: 'Europe/Warsaw'
   workflow_dispatch:
 
@@ -31,6 +31,7 @@ concurrency:
 jobs:
   update-schedule:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - name: Pobierz repozytorium
         uses: actions/checkout@v7
@@ -92,3 +93,51 @@ jobs:
           else
             echo "Kolejka Push nie wymaga zmiany."
           fi
+
+      # Awaria parsera, źródła, audytu lub dispatchu też ma być widoczna na telefonie.
+      - name: Powiadom o błędzie aktualizacji planu (Push)
+        if: ${{ failure() }}
+        env:
+          PUSH_WORKER_URL: ${{ secrets.PUSH_WORKER_URL }}
+          PUSH_DISPATCH_TOKEN: ${{ secrets.PUSH_DISPATCH_TOKEN }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from urllib.request import Request, urlopen
+
+          worker_url = os.environ.get("PUSH_WORKER_URL", "").rstrip("/")
+          token = os.environ.get("PUSH_DISPATCH_TOKEN", "")
+          if not worker_url or not token:
+              raise SystemExit("Brak konfiguracji Push — nie można wysłać alertu o błędzie.")
+
+          run_id = os.environ.get("GITHUB_RUN_ID", "unknown")
+          attempt = os.environ.get("GITHUB_RUN_ATTEMPT", "1")
+          notification = {
+              "id": f"workflow-failure-{run_id}-{attempt}",
+              "title": "Błąd aktualizacji planu PANS",
+              "push_message": (
+                  "Automatyczna kontrola planu nie zakończyła się prawidłowo. "
+                  "Sprawdź dziennik GitHub Actions."
+              ),
+              "url": "./",
+          }
+          payload = json.dumps({"notifications": [notification]}, ensure_ascii=False).encode("utf-8")
+          request = Request(
+              worker_url + "/dispatch",
+              data=payload,
+              headers={
+                  "Authorization": "Bearer " + token,
+                  "Content-Type": "application/json",
+                  "User-Agent": "PANS-Schedule-Failure-Notifier/1.0",
+              },
+              method="POST",
+          )
+          with urlopen(request, timeout=30) as response:
+              result = json.loads(response.read().decode("utf-8"))
+          print(json.dumps(result, ensure_ascii=False))
+          if result.get("failed", 0) or result.get("sent", 0) + result.get("skipped", 0) < 1:
+              raise SystemExit("Alert o błędzie nie ma potwierdzonego przyjęcia przez usługę Push.")
+          PY
