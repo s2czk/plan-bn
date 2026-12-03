@@ -67,7 +67,7 @@ def select_bn_resource_candidate(candidates):
     for item in eligible:
         searchable = " ".join((item.get("label", ""), item.get("title", "")))
         match = re.search(
-            r"\\b(20\\d{2})[\\s._/-]+([01]?\\d)[\\s._/-]+([0-3]?\\d)\\b",
+            r"\b(20\d{2})[\s._/-]+([01]?\d)[\s._/-]+([0-3]?\d)\b",
             searchable,
         )
         parsed_date = None
