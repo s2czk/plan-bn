@@ -451,7 +451,7 @@ console.log(JSON.stringify({
 
     def test_service_worker_fetches_push_config_from_network_first(self):
         service_worker = (ROOT / "sw.js").read_text(encoding="utf-8")
-        self.assertIn('pans-plan-shell-v14', service_worker)
+        self.assertIn('pans-plan-shell-v15', service_worker)
         self.assertIn('const isNavigation = request.mode === "navigate" || url.pathname.endsWith("/index.html")', service_worker)
         self.assertIn('const liveRequest = new Request(request, { cache: "no-store" })', service_worker)
         self.assertIn('const isPushConfig = url.pathname.endsWith("/push-config.js")', service_worker)
@@ -509,7 +509,7 @@ console.log(JSON.stringify({
         service_worker = (ROOT / "sw.js").read_text(encoding="utf-8")
         self.assertIn("#00ff00", icon)
         self.assertEqual(manifest["theme_color"], "#050806")
-        self.assertIn("pans-plan-shell-v14", service_worker)
+        self.assertIn("pans-plan-shell-v15", service_worker)
 
 
     def test_terminal_options_have_distinct_phosphor_color_coding(self):
