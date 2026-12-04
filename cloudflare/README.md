@@ -94,6 +94,10 @@ Powiadomienie powstaje w dwóch sytuacjach:
 - gdy zmienią się konkretne zajęcia — system wysyła wykaz zmian;
 - gdy zostanie opublikowany nowy dokument lub zmieni się zasób Moodle, ale odczytane zajęcia pozostaną identyczne — system wysyła osobny komunikat **NOWY PLAN**.
 
-Automatyczna kontrola działa trzy razy na godzinę, o minutach 07, 27 i 47 w strefie `Europe/Warsaw`, zamiast uruchamiać się na początku każdej godziny. GitHub Actions nadal może opóźniać lub pomijać zaplanowane uruchomienia przy przeciążeniu platformy; przesunięcie minut ogranicza ryzyko, ale nie daje gwarancji czasu rzeczywistego. Nieudana kontrola próbuje dodatkowo wysłać Push o awarii, aby problem nie pozostał niewidoczny.
+Pełne parsowanie PDF przez GitHub Actions jest zaplanowane trzy razy na godzinę, o minutach 05, 25 i 45 w strefie `Europe/Warsaw`. GitHub Actions nadal może opóźniać lub pomijać zaplanowane uruchomienia przy przeciążeniu platformy; przesunięcie minut ogranicza ryzyko, ale nie daje gwarancji czasu rzeczywistego. Nieudana kontrola próbuje dodatkowo wysłać Push o awarii, aby problem nie pozostał niewidoczny.
+
+Niezależnie od GitHuba Worker `plan-bn-push` ma własny Cloudflare Cron Trigger `*/10 * * * *` (co 10 minut, UTC). Monitor ponownie pobiera stronę kursu PANS, wybiera najnowszy jednoznaczny zasób BN I stacjonarne, pobiera sam PDF i porównuje SHA-256 oraz adres i nazwę źródła z ostatnią potwierdzoną publikacją. Po wykryciu nowej publikacji wysyła alert Push bez czekania na GitHub Actions. Jeżeli nie ma zarejestrowanego urządzenia albo wysyłka nie zostanie potwierdzona, stan nie jest zatwierdzany i monitor ponawia próbę przy kolejnym uruchomieniu.
+
+Stan monitora i ostatni wynik kontroli są dostępne pod `https://plan-bn-push.szk-c00.workers.dev/monitor/status`. W `wrangler.toml` zapisany jest punkt bazowy ostatniego zweryfikowanego PDF z 3 grudnia 2026 r.; nie trzeba dodawać nowych sekretów, bo monitor korzysta z istniejącego KV i konfiguracji VAPID.
 
 Po zmianie frontendu Service Worker używa cache `pans-plan-shell-v15`, więc instalowana PWA pobiera odświeżony interfejs powiadomień.

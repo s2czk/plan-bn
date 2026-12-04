@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import worker from "../src/index.js";
 
 function createEnv() {
@@ -10,6 +11,10 @@ function createEnv() {
     VAPID_PRIVATE_KEY: "private-vapid-key",
     VAPID_SUBJECT: "mailto:szymon@mandaro.eu",
     DISPATCH_TOKEN: "secret-token",
+    PANS_COURSE_URL: "https://www.edukacja.pans-koszalin.pl/course/view.php?id=9443",
+    MONITOR_BASELINE_URL: "https://www.edukacja.pans-koszalin.pl/mod/resource/view.php?id=100",
+    MONITOR_BASELINE_LABEL: "plan bn 1 stacjonarne 2026 12 03 plik",
+    MONITOR_BASELINE_SHA256: "0".repeat(64),
     PUSH_KV: {
       async put(key, value) { store.set(key, value); },
       async get(key, format) {
@@ -32,7 +37,11 @@ test("health and config endpoints return CORS-enabled JSON", async () => {
     headers: { Origin: "https://plan.mandaro.eu" },
   }), env);
   assert.equal(health.status, 200);
-  assert.deepEqual(await health.json(), { ok: true, service: "plan-bn-push" });
+  assert.deepEqual(await health.json(), {
+    ok: true,
+    service: "plan-bn-push",
+    publication_monitor: "*/10 * * * *",
+  });
   assert.equal(health.headers.get("access-control-allow-origin"), "https://plan.mandaro.eu");
 
   const config = await worker.fetch(new Request("https://worker.test/config", {
@@ -158,4 +167,104 @@ test("push dispatch requires the private server token", async () => {
     body: JSON.stringify({ notifications: [] }),
   }), createEnv());
   assert.equal(response.status, 401);
+});
+
+
+function sha256(value) {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+function planPage(resourceId, label) {
+  return `<!doctype html><html><body>
+    <a href="/mod/resource/view.php?id=101">plan bn 1 mgr stacjonarne 2026 12 05 plik</a>
+    <a href="/mod/resource/view.php?id=102">plan bn 1 niestacjonarne 2026 12 06 plik</a>
+    <a href="/mod/resource/view.php?id=${resourceId}">${label}</a>
+  </body></html>`;
+}
+
+test("independent Cloudflare monitor detects a new PDF and retries until Push delivery is possible", async () => {
+  const env = createEnv();
+  const baselinePdf = "%PDF-1.7\nold baseline";
+  const newPdf = "%PDF-1.7\nnew plan";
+  env.MONITOR_BASELINE_SHA256 = sha256(baselinePdf);
+  const html = planPage("200", "plan bn 1 stacjonarne 2026 12 04 plik");
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = typeof input === "string" ? input : input.url;
+    if (url === env.PANS_COURSE_URL) return new Response(html, { status: 200 });
+    if (url.endsWith("id=200")) {
+      return new Response(newPdf, {
+        status: 200,
+        headers: { "content-type": "application/pdf" },
+      });
+    }
+    throw new Error("Unexpected monitor request: " + url);
+  };
+  try {
+    await worker.scheduled({
+      scheduledTime: Date.parse("2026-12-04T16:00:00.000Z"),
+      cron: "*/10 * * * *",
+    }, env, {});
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  const status = await env.PUSH_KV.get("monitor:last-check", "json");
+  assert.equal(status.ok, true);
+  assert.equal(status.result.changed, true);
+  assert.equal(status.result.resource.url.endsWith("id=200"), true);
+  assert.equal(status.result.resource.date, "2026-12-04");
+  assert.equal(status.result.delivery, "pending-no-registered-device");
+  assert.equal(await env.PUSH_KV.get("monitor:latest-plan", "json"), null);
+});
+
+test("independent Cloudflare monitor does not create alerts for an unchanged PDF", async () => {
+  const env = createEnv();
+  const currentPdf = "%PDF-1.7\ncurrent plan";
+  env.MONITOR_BASELINE_URL = "https://www.edukacja.pans-koszalin.pl/mod/resource/view.php?id=200";
+  env.MONITOR_BASELINE_LABEL = "plan bn 1 stacjonarne 2026 12 04 plik";
+  env.MONITOR_BASELINE_SHA256 = sha256(currentPdf);
+  const html = planPage("200", env.MONITOR_BASELINE_LABEL);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = typeof input === "string" ? input : input.url;
+    if (url === env.PANS_COURSE_URL) return new Response(html, { status: 200 });
+    if (url.endsWith("id=200")) {
+      return new Response(currentPdf, {
+        status: 200,
+        headers: { "content-type": "application/pdf" },
+      });
+    }
+    throw new Error("Unexpected monitor request: " + url);
+  };
+  try {
+    await worker.scheduled({
+      scheduledTime: Date.parse("2026-12-04T16:10:00.000Z"),
+      cron: "*/10 * * * *",
+    }, env, {});
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  const status = await env.PUSH_KV.get("monitor:last-check", "json");
+  assert.equal(status.ok, true);
+  assert.equal(status.result.changed, false);
+  assert.equal(status.result.delivery, "not-needed");
+});
+
+test("monitor status endpoint exposes the last scheduled check", async () => {
+  const env = createEnv();
+  await env.PUSH_KV.put("monitor:last-check", JSON.stringify({
+    checked_at: "2026-12-04T16:10:00.000Z",
+    ok: true,
+    result: { changed: false },
+  }));
+  const response = await worker.fetch(new Request("https://worker.test/monitor/status", {
+    headers: { Origin: "https://plan.mandaro.eu" },
+  }), env);
+  assert.equal(response.status, 200);
+  const status = await response.json();
+  assert.equal(status.enabled, true);
+  assert.equal(status.interval, "10 minutes");
+  assert.equal(status.last_check.result.changed, false);
 });

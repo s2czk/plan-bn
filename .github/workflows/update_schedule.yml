@@ -17,7 +17,7 @@ on:
       - 'tests/**'
       - '.github/workflows/update_schedule.yml'
   schedule:
-    - cron: '7,27,47 6-23 * * *'
+    - cron: '5,25,45 6-23 * * *'
       timezone: 'Europe/Warsaw'
   workflow_dispatch:
 

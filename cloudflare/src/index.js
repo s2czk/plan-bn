@@ -173,6 +173,223 @@ async function handleDispatch(request, env) {
   return json(result, result.failed ? 502 : 200);
 }
 
+
+const DEFAULT_PANS_COURSE_URL = "https://www.edukacja.pans-koszalin.pl/course/view.php?id=9443";
+const MONITOR_STATE_KEY = "monitor:latest-plan";
+const MONITOR_STATUS_KEY = "monitor:last-check";
+
+function htmlText(value) {
+  return String(value || "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;|&#160;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function findLatestBnResource(html, courseUrl) {
+  const anchors = String(html || "").matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi);
+  const candidates = [];
+  for (const match of anchors) {
+    const hrefMatch = /\bhref\s*=\s*(["'])(.*?)\1/i.exec(match[1]);
+    if (!hrefMatch || !hrefMatch[2].includes("mod/resource/view.php")) continue;
+    const label = htmlText(match[2]).toLocaleLowerCase("pl");
+    const titleMatch = /\btitle\s*=\s*(["'])(.*?)\1/i.exec(match[1]);
+    const title = htmlText(titleMatch?.[2] || "").toLocaleLowerCase("pl");
+    const searchable = (label + " " + title).trim();
+    const tokens = new Set(searchable.split(/[^a-z0-9]+/).filter(Boolean));
+    if (!["bn", "1", "stacjonarne"].every((token) => tokens.has(token))) continue;
+    if (tokens.has("mgr") || tokens.has("niestacjonarne")) continue;
+
+    const url = new URL(hrefMatch[2].replace(/&amp;/gi, "&"), courseUrl);
+    const courseOrigin = new URL(courseUrl).origin;
+    if (url.protocol !== "https:" || url.origin !== courseOrigin) {
+      throw new Error("Zasób planu BN wskazuje na nieoczekiwany adres spoza domeny kursu PANS.");
+    }
+
+    const dateMatch = /\b(20\d{2})[\s._/-]+([01]?\d)[\s._/-]+([0-3]?\d)\b/.exec(searchable);
+    let date = null;
+    if (dateMatch) {
+      const year = Number(dateMatch[1]);
+      const month = Number(dateMatch[2]);
+      const day = Number(dateMatch[3]);
+      const parsed = new Date(Date.UTC(year, month - 1, day));
+      if (
+        parsed.getUTCFullYear() === year &&
+        parsed.getUTCMonth() === month - 1 &&
+        parsed.getUTCDate() === day
+      ) {
+        date = parsed.toISOString().slice(0, 10);
+      }
+    }
+    candidates.push({ label: label || title, url: url.href, date });
+  }
+
+  if (!candidates.length) {
+    throw new Error("Na stronie kursu PANS nie znaleziono planu BN I stacjonarne.");
+  }
+  const dated = candidates.filter((item) => item.date);
+  const undated = candidates.filter((item) => !item.date);
+  if (dated.length && undated.length) {
+    throw new Error("Wśród planów BN I stacjonarne są dokumenty datowane i niedatowane; wybór jest niejednoznaczny.");
+  }
+  if (!dated.length) {
+    if (candidates.length !== 1) {
+      throw new Error("Znaleziono kilka niedatowanych planów BN I stacjonarne.");
+    }
+    return candidates[0];
+  }
+  const newestDate = dated.reduce((latest, item) => item.date > latest ? item.date : latest, "");
+  const newest = dated.filter((item) => item.date === newestDate);
+  if (newest.length !== 1) {
+    throw new Error("Najnowszy plan BN I stacjonarne jest niejednoznaczny.");
+  }
+  return newest[0];
+}
+
+async function digestBytesHex(bytes) {
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)].map((part) => part.toString(16).padStart(2, "0")).join("");
+}
+
+function monitorBaseline(env) {
+  const baseline = {
+    url: env.MONITOR_BASELINE_URL || "",
+    label: env.MONITOR_BASELINE_LABEL || "",
+    sha256: env.MONITOR_BASELINE_SHA256 || "",
+  };
+  if (!baseline.url || !baseline.label || !/^[a-f0-9]{64}$/i.test(baseline.sha256)) {
+    throw new Error("Brak prawidłowej wersji bazowej monitorowania planu PANS.");
+  }
+  return baseline;
+}
+
+async function monitorLatestPublishedPlan(env, fetcher = fetch) {
+  if (!env.PUSH_KV) throw new Error("Brak przestrzeni KV dla monitora PANS.");
+  const baseline = monitorBaseline(env);
+  const courseUrl = env.PANS_COURSE_URL || DEFAULT_PANS_COURSE_URL;
+  const headers = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+    "Cache-Control": "no-cache",
+  };
+
+  const pageResponse = await fetcher(courseUrl, { headers, redirect: "follow" });
+  if (!pageResponse.ok) throw new Error("Strona kursu PANS zwróciła HTTP " + pageResponse.status + ".");
+  const resource = findLatestBnResource(await pageResponse.text(), courseUrl);
+
+  const pdfResponse = await fetcher(resource.url, {
+    headers: { ...headers, Referer: courseUrl },
+    redirect: "follow",
+  });
+  if (!pdfResponse.ok) throw new Error("Dokument planu PANS zwrócił HTTP " + pdfResponse.status + ".");
+  const pdfBytes = new Uint8Array(await pdfResponse.arrayBuffer());
+  const pdfHeader = new TextDecoder().decode(pdfBytes.slice(0, 1024));
+  if (!pdfHeader.includes("%PDF-")) {
+    throw new Error("Wybrany zasób PANS nie jest prawidłowym plikiem PDF.");
+  }
+
+  const current = {
+    url: resource.url,
+    label: resource.label,
+    date: resource.date,
+    sha256: await digestBytesHex(pdfBytes),
+  };
+  const previous = await env.PUSH_KV.get(MONITOR_STATE_KEY, "json") || baseline;
+  const changed =
+    current.url !== previous.url ||
+    current.label !== previous.label ||
+    current.sha256 !== previous.sha256;
+
+  if (!changed) {
+    return { changed: false, resource: current, delivery: "not-needed" };
+  }
+
+  const notificationId = "moodle-publication-" +
+    await digestHex(current.url + "|" + current.label + "|" + current.sha256);
+  const notification = {
+    id: notificationId,
+    title: "Nowy plan PANS opublikowany",
+    push_message: "PANS opublikowała nową wersję planu BN I stacjonarne: " +
+      current.label + ". Otwórz aktualny plan i sprawdź zmiany.",
+    url: current.date ? "./?date=" + current.date : "./",
+  };
+  const dispatchRequest = new Request("https://worker.internal/dispatch", {
+    method: "POST",
+    headers: {
+      "Authorization": "Bearer " + (env.DISPATCH_TOKEN || ""),
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ notifications: [notification] }),
+  });
+  const dispatchResponse = await handleDispatch(dispatchRequest, env);
+  const delivery = await dispatchResponse.json();
+  if (!dispatchResponse.ok || delivery.failed > 0) {
+    throw new Error("Nie udało się dostarczyć alertu o nowej publikacji planu: " + JSON.stringify(delivery));
+  }
+
+  const confirmed = delivery.sent + delivery.skipped > 0;
+  if (confirmed) {
+    await env.PUSH_KV.put(MONITOR_STATE_KEY, JSON.stringify(current));
+  }
+  return {
+    changed: true,
+    resource: current,
+    delivery: confirmed ? "confirmed" : "pending-no-registered-device",
+    push: delivery,
+  };
+}
+
+async function monitorStatus(env) {
+  const baseline = monitorBaseline(env);
+  const lastCheck = env.PUSH_KV
+    ? await env.PUSH_KV.get(MONITOR_STATUS_KEY, "json")
+    : null;
+  const lastConfirmed = env.PUSH_KV
+    ? await env.PUSH_KV.get(MONITOR_STATE_KEY, "json")
+    : null;
+  return {
+    enabled: true,
+    interval: "10 minutes",
+    baseline,
+    last_confirmed_publication: lastConfirmed || baseline,
+    last_check: lastCheck,
+  };
+}
+
+async function runPublicationMonitor(env, scheduledTime, cron) {
+  const checkedAt = new Date().toISOString();
+  try {
+    const result = await monitorLatestPublishedPlan(env);
+    const record = {
+      checked_at: checkedAt,
+      scheduled_time: scheduledTime ? new Date(scheduledTime).toISOString() : checkedAt,
+      cron: cron || "*/10 * * * *",
+      ok: true,
+      result,
+    };
+    await env.PUSH_KV.put(MONITOR_STATUS_KEY, JSON.stringify(record));
+    console.log("PANS publication monitor:", JSON.stringify(record));
+    return record;
+  } catch (error) {
+    const record = {
+      checked_at: checkedAt,
+      scheduled_time: scheduledTime ? new Date(scheduledTime).toISOString() : checkedAt,
+      cron: cron || "*/10 * * * *",
+      ok: false,
+      error: error?.message || String(error),
+    };
+    try {
+      await env.PUSH_KV.put(MONITOR_STATUS_KEY, JSON.stringify(record));
+    } catch (statusError) {
+      console.error("Could not save monitor status:", statusError?.message || String(statusError));
+    }
+    console.error("PANS publication monitor failed:", record.error);
+    throw error;
+  }
+}
+
 export default {
   async fetch(request, env) {
     const cors = corsHeaders(request, env);
@@ -182,7 +399,14 @@ export default {
     const route = url.pathname.replace(/\/+$/, "") || "/";
 
     if (request.method === "GET" && route === "/health") {
-      return json({ ok: true, service: "plan-bn-push" }, 200, cors);
+      return json({ ok: true, service: "plan-bn-push", publication_monitor: "*/10 * * * *" }, 200, cors);
+    }
+    if (request.method === "GET" && route === "/monitor/status") {
+      try {
+        return json(await monitorStatus(env), 200, cors);
+      } catch (error) {
+        return json({ error: error?.message || String(error) }, 503, cors);
+      }
     }
     if (request.method === "GET" && route === "/config") {
       return json({ publicVapidKey: env.VAPID_PUBLIC_KEY || "" }, 200, cors);
@@ -197,6 +421,10 @@ export default {
       return handleDispatch(request, env).then((response) => addCors(response, cors));
     }
     return json({ error: "Nie znaleziono endpointu." }, 404, cors);
+  },
+
+  async scheduled(controller, env) {
+    await runPublicationMonitor(env, controller?.scheduledTime, controller?.cron);
   },
 };
 
