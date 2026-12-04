@@ -12,6 +12,7 @@ function createEnv() {
     VAPID_SUBJECT: "mailto:szymon@mandaro.eu",
     DISPATCH_TOKEN: "secret-token",
     PANS_COURSE_URL: "https://www.edukacja.pans-koszalin.pl/course/view.php?id=9443",
+    PUBLISHED_SCHEDULE_URL: "https://raw.githubusercontent.com/s2czk/plan-bn/main/schedule.json",
     MONITOR_BASELINE_URL: "https://www.edukacja.pans-koszalin.pl/mod/resource/view.php?id=100",
     MONITOR_BASELINE_LABEL: "plan bn 1 stacjonarne 2026 12 03 plik",
     MONITOR_BASELINE_SHA256: "0".repeat(64),
@@ -192,6 +193,13 @@ test("independent Cloudflare monitor detects a new PDF and retries until Push de
   globalThis.fetch = async (input) => {
     const url = typeof input === "string" ? input : input.url;
     if (url === env.PANS_COURSE_URL) return new Response(html, { status: 200 });
+    if (url.startsWith(env.PUBLISHED_SCHEDULE_URL)) {
+      return new Response(JSON.stringify({
+        source_url: env.MONITOR_BASELINE_URL,
+        source_label: env.MONITOR_BASELINE_LABEL,
+        source_sha256: env.MONITOR_BASELINE_SHA256,
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
     if (url.endsWith("id=200")) {
       return new Response(newPdf, {
         status: 200,
@@ -229,6 +237,13 @@ test("independent Cloudflare monitor does not create alerts for an unchanged PDF
   globalThis.fetch = async (input) => {
     const url = typeof input === "string" ? input : input.url;
     if (url === env.PANS_COURSE_URL) return new Response(html, { status: 200 });
+    if (url.startsWith(env.PUBLISHED_SCHEDULE_URL)) {
+      return new Response(JSON.stringify({
+        source_url: env.MONITOR_BASELINE_URL,
+        source_label: env.MONITOR_BASELINE_LABEL,
+        source_sha256: env.MONITOR_BASELINE_SHA256,
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
     if (url.endsWith("id=200")) {
       return new Response(currentPdf, {
         status: 200,
@@ -249,7 +264,7 @@ test("independent Cloudflare monitor does not create alerts for an unchanged PDF
   const status = await env.PUSH_KV.get("monitor:last-check", "json");
   assert.equal(status.ok, true);
   assert.equal(status.result.changed, false);
-  assert.equal(status.result.delivery, "not-needed");
+  assert.equal(status.result.delivery, "already-published-by-parser");
 });
 
 test("monitor status endpoint exposes the last scheduled check", async () => {
@@ -267,4 +282,49 @@ test("monitor status endpoint exposes the last scheduled check", async () => {
   assert.equal(status.enabled, true);
   assert.equal(status.interval, "10 minutes");
   assert.equal(status.last_check.result.changed, false);
+});
+
+
+test("independent Cloudflare monitor synchronizes silently when GitHub already published the same PDF", async () => {
+  const env = createEnv();
+  const currentPdf = "%PDF-1.7\\ncurrent published plan";
+  const currentSha = sha256(currentPdf);
+  const currentUrl = "https://www.edukacja.pans-koszalin.pl/mod/resource/view.php?id=200";
+  const currentLabel = "plan bn 1 stacjonarne 2026 12 04 plik";
+  const html = planPage("200", currentLabel);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = typeof input === "string" ? input : input.url;
+    if (url === env.PANS_COURSE_URL) return new Response(html, { status: 200 });
+    if (url.startsWith(env.PUBLISHED_SCHEDULE_URL)) {
+      return new Response(JSON.stringify({
+        source_url: currentUrl,
+        source_label: currentLabel,
+        source_sha256: currentSha,
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    if (url.endsWith("id=200")) {
+      return new Response(currentPdf, {
+        status: 200,
+        headers: { "content-type": "application/pdf" },
+      });
+    }
+    throw new Error("Unexpected monitor request: " + url);
+  };
+  try {
+    await worker.scheduled({
+      scheduledTime: Date.parse("2026-12-04T16:20:00.000Z"),
+      cron: "*/10 * * * *",
+    }, env, {});
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  const status = await env.PUSH_KV.get("monitor:last-check", "json");
+  const synchronized = await env.PUSH_KV.get("monitor:latest-plan", "json");
+  assert.equal(status.ok, true);
+  assert.equal(status.result.changed, false);
+  assert.equal(status.result.delivery, "already-published-by-parser");
+  assert.equal(synchronized.url, currentUrl);
+  assert.equal(synchronized.sha256, currentSha);
 });
