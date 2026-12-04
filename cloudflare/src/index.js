@@ -266,6 +266,34 @@ function monitorBaseline(env) {
   return baseline;
 }
 
+function samePublishedSource(left, right) {
+  return !!left && !!right &&
+    left.url === right.url &&
+    left.label === right.label &&
+    left.sha256 === right.sha256;
+}
+
+async function readPublishedScheduleSource(env, fetcher, headers) {
+  const scheduleUrl = env.PUBLISHED_SCHEDULE_URL || "";
+  if (!scheduleUrl) throw new Error("Brak adresu aktualnie opublikowanego schedule.json.");
+  const url = new URL(scheduleUrl);
+  url.searchParams.set("monitor_check", String(Date.now()));
+  const response = await fetcher(url.href, { headers, redirect: "follow" });
+  if (!response.ok) {
+    throw new Error("Nie udało się odczytać opublikowanego schedule.json: HTTP " + response.status + ".");
+  }
+  const payload = await response.json();
+  const source = {
+    url: String(payload?.source_url || ""),
+    label: String(payload?.source_label || ""),
+    sha256: String(payload?.source_sha256 || ""),
+  };
+  if (!source.url || !source.label || !/^[a-f0-9]{64}$/i.test(source.sha256)) {
+    throw new Error("Opublikowany schedule.json nie zawiera prawidłowej tożsamości źródłowego PDF.");
+  }
+  return source;
+}
+
 async function monitorLatestPublishedPlan(env, fetcher = fetch) {
   if (!env.PUSH_KV) throw new Error("Brak przestrzeni KV dla monitora PANS.");
   const baseline = monitorBaseline(env);
@@ -296,12 +324,24 @@ async function monitorLatestPublishedPlan(env, fetcher = fetch) {
     date: resource.date,
     sha256: await digestBytesHex(pdfBytes),
   };
-  const previous = await env.PUSH_KV.get(MONITOR_STATE_KEY, "json") || baseline;
-  const changed =
-    current.url !== previous.url ||
-    current.label !== previous.label ||
-    current.sha256 !== previous.sha256;
+  const published = await readPublishedScheduleSource(env, fetcher, headers);
+  const previous = await env.PUSH_KV.get(MONITOR_STATE_KEY, "json");
 
+  // If GitHub has already parsed and published this exact PDF, synchronize silently.
+  // This prevents a second generic Push after the normal detailed notification.
+  if (samePublishedSource(current, published)) {
+    if (!samePublishedSource(current, previous)) {
+      await env.PUSH_KV.put(MONITOR_STATE_KEY, JSON.stringify(current));
+    }
+    return {
+      changed: false,
+      resource: current,
+      delivery: "already-published-by-parser",
+    };
+  }
+
+  const comparison = previous || published || baseline;
+  const changed = !samePublishedSource(current, comparison);
   if (!changed) {
     return { changed: false, resource: current, delivery: "not-needed" };
   }
