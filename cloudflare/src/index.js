@@ -185,18 +185,18 @@ function htmlText(value) {
     .replace(/&amp;/gi, "&")
     .replace(/&quot;/gi, '"')
     .replace(/&#39;|&apos;/gi, "'")
-    .replace(/\\s+/g, " ")
+    .replace(/\s+/g, " ")
     .trim();
 }
 
 function findLatestBnResource(html, courseUrl) {
-  const anchors = String(html || "").matchAll(/<a\\b([^>]*)>([\\s\\S]*?)<\\/a>/gi);
+  const anchors = String(html || "").matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi);
   const candidates = [];
   for (const match of anchors) {
-    const hrefMatch = /\\bhref\\s*=\\s*(["'])(.*?)\\1/i.exec(match[1]);
+    const hrefMatch = /\bhref\s*=\s*(["'])(.*?)\1/i.exec(match[1]);
     if (!hrefMatch || !hrefMatch[2].includes("mod/resource/view.php")) continue;
     const label = htmlText(match[2]).toLocaleLowerCase("pl");
-    const titleMatch = /\\btitle\\s*=\\s*(["'])(.*?)\\1/i.exec(match[1]);
+    const titleMatch = /\btitle\s*=\s*(["'])(.*?)\1/i.exec(match[1]);
     const title = htmlText(titleMatch?.[2] || "").toLocaleLowerCase("pl");
     const searchable = (label + " " + title).trim();
     const tokens = new Set(searchable.split(/[^a-z0-9]+/).filter(Boolean));
@@ -209,7 +209,7 @@ function findLatestBnResource(html, courseUrl) {
       throw new Error("Zasób planu BN wskazuje na nieoczekiwany adres spoza domeny kursu PANS.");
     }
 
-    const dateMatch = /\\b(20\\d{2})[\\s._/-]+([01]?\\d)[\\s._/-]+([0-3]?\\d)\\b/.exec(searchable);
+    const dateMatch = /\b(20\d{2})[\s._/-]+([01]?\d)[\s._/-]+([0-3]?\d)\b/.exec(searchable);
     let date = null;
     if (dateMatch) {
       const year = Number(dateMatch[1]);
