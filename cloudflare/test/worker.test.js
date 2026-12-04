@@ -264,7 +264,7 @@ test("independent Cloudflare monitor does not create alerts for an unchanged PDF
   const status = await env.PUSH_KV.get("monitor:last-check", "json");
   assert.equal(status.ok, true);
   assert.equal(status.result.changed, false);
-  assert.equal(status.result.delivery, "not-needed");
+  assert.equal(status.result.delivery, "already-published-by-parser");
 });
 
 test("monitor status endpoint exposes the last scheduled check", async () => {
