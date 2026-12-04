@@ -271,7 +271,7 @@ async function monitorLatestPublishedPlan(env, fetcher = fetch) {
   const baseline = monitorBaseline(env);
   const courseUrl = env.PANS_COURSE_URL || DEFAULT_PANS_COURSE_URL;
   const headers = {
-    "User-Agent": "Mozilla/5.0 (compatible; PANS-Plan-Monitor/1.0)",
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
     "Cache-Control": "no-cache",
   };
 
@@ -279,7 +279,10 @@ async function monitorLatestPublishedPlan(env, fetcher = fetch) {
   if (!pageResponse.ok) throw new Error("Strona kursu PANS zwróciła HTTP " + pageResponse.status + ".");
   const resource = findLatestBnResource(await pageResponse.text(), courseUrl);
 
-  const pdfResponse = await fetcher(resource.url, { headers, redirect: "follow" });
+  const pdfResponse = await fetcher(resource.url, {
+    headers: { ...headers, Referer: courseUrl },
+    redirect: "follow",
+  });
   if (!pdfResponse.ok) throw new Error("Dokument planu PANS zwrócił HTTP " + pdfResponse.status + ".");
   const pdfBytes = new Uint8Array(await pdfResponse.arrayBuffer());
   const pdfHeader = new TextDecoder().decode(pdfBytes.slice(0, 1024));
