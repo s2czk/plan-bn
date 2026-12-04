@@ -16,9 +16,10 @@ ALLOWED_ORIGIN = "https://plan.mandaro.eu"
 VAPID_SUBJECT = "mailto:szymon@mandaro.eu"
 VAPID_PUBLIC_KEY = "BJSqshlq5Ih5PMetK7egDT5OrTUHfx3XZBtEz-zk3kbl3VAS_7lXo7TDc1y2QtCzpi6AZ2D8HIIzgPaHZaKjiQQ"
 PANS_COURSE_URL = "https://www.edukacja.pans-koszalin.pl/course/view.php?id=9443"
-MONITOR_BASELINE_URL = "https://www.edukacja.pans-koszalin.pl/mod/resource/view.php?id=136820"
-MONITOR_BASELINE_LABEL = "plan bn 1 stacjonarne 2026 12 03 plik"
-MONITOR_BASELINE_SHA256 = "9d4595b0a5b29f9d549432d24ba72b8b12f0982e87842131b4fa787430f71207"
+MONITOR_BASELINE_URL = "https://www.edukacja.pans-koszalin.pl/mod/resource/view.php?id=136886"
+MONITOR_BASELINE_LABEL = "plan bn 1 stacjonarne 2026 12 04 plik"
+MONITOR_BASELINE_SHA256 = "7c59ce3af271d635838eb3e57683dbd4e90765b7e34e290175ee199a0033eb04"
+PUBLISHED_SCHEDULE_URL = "https://raw.githubusercontent.com/s2czk/plan-bn/main/schedule.json"
 
 [triggers]
 crons = ["*/10 * * * *"]
