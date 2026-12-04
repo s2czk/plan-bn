@@ -423,8 +423,9 @@ console.log(JSON.stringify({
         self.assertIn('name = "plan-bn-push"', config)
         self.assertIn('previews = { }', config)
         self.assertIn('crons = ["*/10 * * * *"]', config)
-        self.assertIn('MONITOR_BASELINE_URL = "https://www.edukacja.pans-koszalin.pl/mod/resource/view.php?id=136820"', config)
-        self.assertIn('MONITOR_BASELINE_SHA256 = "9d4595b0a5b29f9d549432d24ba72b8b12f0982e87842131b4fa787430f71207"', config)
+        self.assertIn('MONITOR_BASELINE_URL = "https://www.edukacja.pans-koszalin.pl/mod/resource/view.php?id=136886"', config)
+        self.assertIn('MONITOR_BASELINE_SHA256 = "7c59ce3af271d635838eb3e57683dbd4e90765b7e34e290175ee199a0033eb04"', config)
+        self.assertIn('PUBLISHED_SCHEDULE_URL = "https://raw.githubusercontent.com/s2czk/plan-bn/main/schedule.json"', config)
 
         package_data = json.loads((ROOT / "cloudflare" / "package.json").read_text(encoding="utf-8"))
         self.assertEqual(package_data["scripts"]["deploy"], "wrangler deploy")
