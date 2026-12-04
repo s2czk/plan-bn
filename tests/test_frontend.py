@@ -422,6 +422,9 @@ console.log(JSON.stringify({
         self.assertIn('binding = "PUSH_KV"', config)
         self.assertIn('name = "plan-bn-push"', config)
         self.assertIn('previews = { }', config)
+        self.assertIn('crons = ["*/10 * * * *"]', config)
+        self.assertIn('MONITOR_BASELINE_URL = "https://www.edukacja.pans-koszalin.pl/mod/resource/view.php?id=136820"', config)
+        self.assertIn('MONITOR_BASELINE_SHA256 = "9d4595b0a5b29f9d549432d24ba72b8b12f0982e87842131b4fa787430f71207"', config)
 
         package_data = json.loads((ROOT / "cloudflare" / "package.json").read_text(encoding="utf-8"))
         self.assertEqual(package_data["scripts"]["deploy"], "wrangler deploy")
@@ -436,7 +439,7 @@ console.log(JSON.stringify({
 
     def test_schedule_polling_avoids_top_of_hour_and_has_three_checks_per_hour(self):
         workflow = (ROOT / ".github" / "workflows" / "update_schedule.yml").read_text(encoding="utf-8")
-        self.assertIn("cron: '7,27,47 6-23 * * *'", workflow)
+        self.assertIn("cron: '5,25,45 6-23 * * *'", workflow)
         self.assertIn("timezone: 'Europe/Warsaw'", workflow)
 
     def test_workflow_contains_push_alert_for_automation_failures(self):
