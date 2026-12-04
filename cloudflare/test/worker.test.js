@@ -37,7 +37,11 @@ test("health and config endpoints return CORS-enabled JSON", async () => {
     headers: { Origin: "https://plan.mandaro.eu" },
   }), env);
   assert.equal(health.status, 200);
-  assert.deepEqual(await health.json(), { ok: true, service: "plan-bn-push" });
+  assert.deepEqual(await health.json(), {
+    ok: true,
+    service: "plan-bn-push",
+    publication_monitor: "*/10 * * * *",
+  });
   assert.equal(health.headers.get("access-control-allow-origin"), "https://plan.mandaro.eu");
 
   const config = await worker.fetch(new Request("https://worker.test/config", {
