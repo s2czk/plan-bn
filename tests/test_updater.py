@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from requests.exceptions import Timeout
 
@@ -26,10 +26,31 @@ class ResourceSelectionTests(unittest.TestCase):
             "url": f"https://www.edukacja.pans-koszalin.pl/mod/resource/view.php?id={resource_id}",
         }
 
-    def test_course_page_failure_never_uses_a_stale_fallback_pdf(self):
-        with patch("updater.requests.get", side_effect=Timeout("timeout")):
-            with self.assertRaisesRegex(RuntimeError, "nie zostanie użyty stary adres PDF"):
-                find_bn_resource_link()
+    def test_course_page_retries_temporary_timeout_and_then_reads_current_plan(self):
+        response = Mock()
+        response.text = (
+            '<a href="/mod/resource/view.php?id=123">'
+            'plan bn 1 stacjonarne 2026 12 07</a>'
+        )
+        response.raise_for_status.return_value = None
+
+        with patch(
+            "updater.requests.get",
+            side_effect=[Timeout("temporary timeout"), response],
+        ) as get, patch("updater.time.sleep"):
+            url, label = find_bn_resource_link()
+
+        self.assertTrue(url.endswith("id=123"))
+        self.assertIn("2026 12 07", label)
+        self.assertEqual(get.call_count, 2)
+
+    def test_course_page_failure_after_retries_never_uses_a_stale_fallback_pdf(self):
+        with patch("updater.requests.get", side_effect=Timeout("timeout")) as get:
+            with patch("updater.time.sleep"):
+                with self.assertRaisesRegex(RuntimeError, "po ponowieniach"):
+                    find_bn_resource_link()
+
+        self.assertEqual(get.call_count, 4)
 
     def test_source_identity_detects_new_resource_even_when_pdf_hash_is_unchanged(self):
         old = {
