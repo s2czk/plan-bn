@@ -8,6 +8,7 @@ import io
 import json
 import os
 import re
+import time
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from urllib.parse import urljoin
@@ -107,15 +108,41 @@ def select_bn_resource_candidate(candidates):
     return newest[0]
 
 
+def get_course_page():
+    """Pobiera stronę Moodle z ponowieniami na przejściowe błędy sieci i serwera."""
+    max_attempts = 4
+    for attempt in range(1, max_attempts + 1):
+        try:
+            response = requests.get(COURSE_URL, headers=HEADERS, timeout=(15, 30))
+            response.raise_for_status()
+            return response
+        except requests.RequestException as exc:
+            status_code = getattr(getattr(exc, "response", None), "status_code", None)
+            retryable = (
+                not isinstance(exc, requests.HTTPError)
+                or status_code == 429
+                or (status_code is not None and status_code >= 500)
+            )
+            if not retryable or attempt == max_attempts:
+                raise
+
+            delay = 5 * (2 ** (attempt - 1))
+            print(
+                f"Przejściowy błąd pobierania strony PANS "
+                f"(próba {attempt}/{max_attempts}): {exc}. "
+                f"Ponawiam za {delay} s."
+            )
+            time.sleep(delay)
+
+
 def find_bn_resource_link():
     """Pobiera stronę kursu i wybiera najnowszy, jednoznaczny plan BN I stacjonarne."""
     try:
-        response = requests.get(COURSE_URL, headers=HEADERS, timeout=25)
-        response.raise_for_status()
+        response = get_course_page()
     except requests.RequestException as exc:
         raise RuntimeError(
-            "Nie udało się odczytać strony kursu PANS. Aktualizacja została zatrzymana; "
-            "nie zostanie użyty stary adres PDF."
+            "Nie udało się odczytać strony kursu PANS po ponowieniach. "
+            "Aktualizacja została zatrzymana; nie zostanie użyty stary adres PDF."
         ) from exc
 
     soup = BeautifulSoup(response.text, "html.parser")
