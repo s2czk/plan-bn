@@ -37,8 +37,16 @@ HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
         "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-    )
+    ),
+    "Cache-Control": "no-cache, no-store, max-age=0",
+    "Pragma": "no-cache",
 }
+
+
+def uncached_url(url):
+    """Dodaje unikalny parametr, aby pośredni cache nie zwrócił starej strony/PDF."""
+    separator = "&" if "?" in url else "?"
+    return f"{url}{separator}_plan_check={time.time_ns()}"
 MONTHS_MAP = {
     "sty": "01", "lut": "02", "mar": "03", "kwi": "04", "maj": "05", "cze": "06",
     "lip": "07", "sie": "08", "wrz": "09", "paź": "10", "paz": "10", "lis": "11", "gru": "12",
@@ -113,7 +121,7 @@ def get_course_page():
     max_attempts = 4
     for attempt in range(1, max_attempts + 1):
         try:
-            response = requests.get(COURSE_URL, headers=HEADERS, timeout=(15, 30))
+            response = requests.get(uncached_url(COURSE_URL), headers=HEADERS, timeout=(15, 30))
             response.raise_for_status()
             return response
         except requests.RequestException as exc:
@@ -1067,7 +1075,7 @@ def main():
 
     url, label = find_bn_resource_link()
     print(f"Pobieranie planu z: {url} ({label})")
-    response = requests.get(url, headers=HEADERS, timeout=45, allow_redirects=True)
+    response = requests.get(uncached_url(url), headers=HEADERS, timeout=45, allow_redirects=True)
     response.raise_for_status()
     pdf_bytes = response.content
     if b"%PDF-" not in pdf_bytes[:1024]:

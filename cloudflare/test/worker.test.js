@@ -190,9 +190,13 @@ test("independent Cloudflare monitor detects a new PDF and retries until Push de
   env.MONITOR_BASELINE_SHA256 = sha256(baselinePdf);
   const html = planPage("200", "plan bn 1 stacjonarne 2026 12 04 plik");
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async (input) => {
+  globalThis.fetch = async (input, init) => {
     const url = typeof input === "string" ? input : input.url;
-    if (url === env.PANS_COURSE_URL) return new Response(html, { status: 200 });
+    if (url.startsWith(env.PANS_COURSE_URL + "&_plan_check=")) {
+      assert.equal(new URL(url).searchParams.has("_plan_check"), true);
+      assert.equal(init?.headers?.["Cache-Control"], "no-cache, no-store, max-age=0");
+      return new Response(html, { status: 200 });
+    }
     if (url.startsWith(env.PUBLISHED_SCHEDULE_URL)) {
       return new Response(JSON.stringify({
         source_url: env.MONITOR_BASELINE_URL,
@@ -200,7 +204,8 @@ test("independent Cloudflare monitor detects a new PDF and retries until Push de
         source_sha256: env.MONITOR_BASELINE_SHA256,
       }), { status: 200, headers: { "content-type": "application/json" } });
     }
-    if (url.endsWith("id=200")) {
+    if (url.startsWith("https://www.edukacja.pans-koszalin.pl/mod/resource/view.php?id=200&_plan_check=")) {
+      assert.equal(init?.headers?.["Cache-Control"], "no-cache, no-store, max-age=0");
       return new Response(newPdf, {
         status: 200,
         headers: { "content-type": "application/pdf" },
@@ -234,9 +239,13 @@ test("independent Cloudflare monitor does not create alerts for an unchanged PDF
   env.MONITOR_BASELINE_SHA256 = sha256(currentPdf);
   const html = planPage("200", env.MONITOR_BASELINE_LABEL);
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async (input) => {
+  globalThis.fetch = async (input, init) => {
     const url = typeof input === "string" ? input : input.url;
-    if (url === env.PANS_COURSE_URL) return new Response(html, { status: 200 });
+    if (url.startsWith(env.PANS_COURSE_URL + "&_plan_check=")) {
+      assert.equal(new URL(url).searchParams.has("_plan_check"), true);
+      assert.equal(init?.headers?.["Cache-Control"], "no-cache, no-store, max-age=0");
+      return new Response(html, { status: 200 });
+    }
     if (url.startsWith(env.PUBLISHED_SCHEDULE_URL)) {
       return new Response(JSON.stringify({
         source_url: env.MONITOR_BASELINE_URL,
@@ -244,7 +253,8 @@ test("independent Cloudflare monitor does not create alerts for an unchanged PDF
         source_sha256: env.MONITOR_BASELINE_SHA256,
       }), { status: 200, headers: { "content-type": "application/json" } });
     }
-    if (url.endsWith("id=200")) {
+    if (url.startsWith("https://www.edukacja.pans-koszalin.pl/mod/resource/view.php?id=200&_plan_check=")) {
+      assert.equal(init?.headers?.["Cache-Control"], "no-cache, no-store, max-age=0");
       return new Response(currentPdf, {
         status: 200,
         headers: { "content-type": "application/pdf" },
@@ -293,9 +303,13 @@ test("independent Cloudflare monitor synchronizes silently when GitHub already p
   const currentLabel = "plan bn 1 stacjonarne 2026 12 04 plik";
   const html = planPage("200", currentLabel);
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async (input) => {
+  globalThis.fetch = async (input, init) => {
     const url = typeof input === "string" ? input : input.url;
-    if (url === env.PANS_COURSE_URL) return new Response(html, { status: 200 });
+    if (url.startsWith(env.PANS_COURSE_URL + "&_plan_check=")) {
+      assert.equal(new URL(url).searchParams.has("_plan_check"), true);
+      assert.equal(init?.headers?.["Cache-Control"], "no-cache, no-store, max-age=0");
+      return new Response(html, { status: 200 });
+    }
     if (url.startsWith(env.PUBLISHED_SCHEDULE_URL)) {
       return new Response(JSON.stringify({
         source_url: currentUrl,
@@ -303,7 +317,8 @@ test("independent Cloudflare monitor synchronizes silently when GitHub already p
         source_sha256: currentSha,
       }), { status: 200, headers: { "content-type": "application/json" } });
     }
-    if (url.endsWith("id=200")) {
+    if (url.startsWith("https://www.edukacja.pans-koszalin.pl/mod/resource/view.php?id=200&_plan_check=")) {
+      assert.equal(init?.headers?.["Cache-Control"], "no-cache, no-store, max-age=0");
       return new Response(currentPdf, {
         status: 200,
         headers: { "content-type": "application/pdf" },

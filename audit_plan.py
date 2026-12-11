@@ -10,6 +10,7 @@ import requests
 
 from updater import (
     HEADERS,
+    uncached_url,
     extract_red_frame_flags,
     extract_red_status_boxes,
     extract_weekday_labels,
@@ -131,7 +132,7 @@ def main():
     if "bn" not in label_normalized or "mgr" in label_normalized or "niestacjonarne" in label_normalized:
         raise RuntimeError(f"Wybrano nieoczekiwany zasób zamiast BN I stacjonarnego: {label}")
 
-    response = requests.get(resource_url, headers=HEADERS, timeout=45, allow_redirects=True)
+    response = requests.get(uncached_url(resource_url), headers=HEADERS, timeout=45, allow_redirects=True)
     response.raise_for_status()
     pdf_bytes = response.content
     if b"%PDF-" not in pdf_bytes[:1024]:
