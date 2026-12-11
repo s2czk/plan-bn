@@ -3,7 +3,7 @@ from unittest.mock import Mock, patch
 
 from requests.exceptions import Timeout
 
-from updater import build_change_notifications, build_update_notifications, clean_subject_title, extract_group_labels, extract_red_status_boxes, extract_red_frame_flags, find_bn_resource_link, group_change_notifications, merge_adjacent_blocks, merge_pending_notifications, parse_single_page, parse_week_page_words, select_bn_resource_candidate, source_identity_changed, validate_day_source_text, validate_pdf_page_coverage, validate_schedule
+from updater import HEADERS, uncached_url, build_change_notifications, build_update_notifications, clean_subject_title, extract_group_labels, extract_red_status_boxes, extract_red_frame_flags, find_bn_resource_link, group_change_notifications, merge_adjacent_blocks, merge_pending_notifications, parse_single_page, parse_week_page_words, select_bn_resource_candidate, source_identity_changed, validate_day_source_text, validate_pdf_page_coverage, validate_schedule
 
 
 def block(start, end, title="Ekonomia", lecturer="dr A. Kowalski", class_type="wykład", remote=True, room=""):
@@ -19,6 +19,15 @@ def block(start, end, title="Ekonomia", lecturer="dr A. Kowalski", class_type="w
 
 
 class ResourceSelectionTests(unittest.TestCase):
+    def test_pans_requests_bypass_intermediate_caches(self):
+        page_url = uncached_url("https://www.edukacja.pans-koszalin.pl/course/view.php?id=9443")
+        pdf_url = uncached_url("https://www.edukacja.pans-koszalin.pl/mod/resource/view.php?id=136886")
+
+        self.assertIn("id=9443&_plan_check=", page_url)
+        self.assertIn("id=136886&_plan_check=", pdf_url)
+        self.assertEqual(HEADERS["Cache-Control"], "no-cache, no-store, max-age=0")
+        self.assertEqual(HEADERS["Pragma"], "no-cache")
+
     def candidate(self, label, resource_id):
         return {
             "label": label,
@@ -43,6 +52,9 @@ class ResourceSelectionTests(unittest.TestCase):
         self.assertTrue(url.endswith("id=123"))
         self.assertIn("2026 12 07", label)
         self.assertEqual(get.call_count, 2)
+        requested_url = get.call_args_list[-1].args[0]
+        self.assertIn("_plan_check=", requested_url)
+        self.assertEqual(get.call_args_list[-1].kwargs["headers"]["Cache-Control"], "no-cache, no-store, max-age=0")
 
     def test_course_page_failure_after_retries_never_uses_a_stale_fallback_pdf(self):
         with patch("updater.requests.get", side_effect=Timeout("timeout")) as get:
