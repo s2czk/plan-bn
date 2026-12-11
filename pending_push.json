@@ -1,29 +1,4 @@
 {
-  "notifications": [
-    {
-      "id": "9-5227ae7c6027-publication",
-      "date": "2026-12-11",
-      "type": "summary",
-      "title": "Opublikowano nowy plan zajęć",
-      "message": "PANS opublikowała nową wersję planu BN I stacjonarne. Nie wykryto zmian w odczytanych zajęciach.",
-      "push_message": "NOWY PLAN: opublikowano nową wersję planu BN I stacjonarne. Odczytany harmonogram nie różni się od poprzedniej wersji. Sprawdź aktualny plan.",
-      "events": [
-        {
-          "id": "9-5227ae7c6027-published",
-          "date": "2026-12-11",
-          "type": "published",
-          "title": "Opublikowano nowy plan",
-          "message": "Plan BN I stacjonarne",
-          "details": [
-            "Nowy dokument źródłowy: plan bn 1 stacjonarne 2026 12 11 plik.",
-            "Nie wykryto zmian w odczytanych zajęciach względem poprzedniej wersji."
-          ],
-          "created_at": "2026-12-11 16:41"
-        }
-      ],
-      "created_at": "2026-12-11 16:41",
-      "url": "./?date=2026-12-11"
-    }
-  ],
+  "notifications": [],
   "updated_at": "2026-12-11 16:41"
 }
