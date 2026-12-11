@@ -300,14 +300,19 @@ async function monitorLatestPublishedPlan(env, fetcher = fetch) {
   const courseUrl = env.PANS_COURSE_URL || DEFAULT_PANS_COURSE_URL;
   const headers = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-    "Cache-Control": "no-cache",
+    "Cache-Control": "no-cache, no-store, max-age=0",
+    "Pragma": "no-cache",
   };
+  const pageRequestUrl = new URL(courseUrl);
+  pageRequestUrl.searchParams.set("_plan_check", String(Date.now()));
 
-  const pageResponse = await fetcher(courseUrl, { headers, redirect: "follow" });
+  const pageResponse = await fetcher(pageRequestUrl.href, { headers, redirect: "follow" });
   if (!pageResponse.ok) throw new Error("Strona kursu PANS zwróciła HTTP " + pageResponse.status + ".");
   const resource = findLatestBnResource(await pageResponse.text(), courseUrl);
 
-  const pdfResponse = await fetcher(resource.url, {
+  const pdfRequestUrl = new URL(resource.url);
+  pdfRequestUrl.searchParams.set("_plan_check", String(Date.now()));
+  const pdfResponse = await fetcher(pdfRequestUrl.href, {
     headers: { ...headers, Referer: courseUrl },
     redirect: "follow",
   });
